@@ -270,7 +270,7 @@ export function TunnelTab({
             >
               {tb.copyUrl}
             </Button>
-            <a className="reins-link-btn" href={tun.publicUrl} target="_blank" rel="noopener">
+            <a className="reins-secondary-link" href={tun.publicUrl} target="_blank" rel="noopener">
               {tb.openPublic}
             </a>
           </div>
@@ -285,7 +285,7 @@ export function TunnelTab({
             description={tt.desc}
             action={
               tun?.status === "running" && tun.publicUrl ? (
-                <Badge tone="success" live>
+                <Badge tone="success" dot>
                   {tt.running}
                 </Badge>
               ) : tun?.status === "error" ? (
@@ -335,7 +335,7 @@ export function TunnelTab({
                 checked={autoStart}
                 onChange={(e) => setAutoStart(e.target.checked)}
               />
-              {tun?.publicUrl && (
+              {tun?.publicUrl && tun.status !== "running" && (
                 <TextField label={tt.publicUrlLabel} readOnly copyable value={tun.publicUrl} />
               )}
             </div>
@@ -442,6 +442,7 @@ export function TunnelTab({
             <CardFooter>
               <span>{tt.mobileNeedTunnel}</span>
               <Button
+                variant="secondary"
                 size="sm"
                 loading={mobileBusy}
                 style={{ marginInlineStart: "auto" }}

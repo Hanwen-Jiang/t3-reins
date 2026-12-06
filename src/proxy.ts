@@ -292,9 +292,10 @@ export class ReinsProxyServer {
           NodeFS.statSync(safePath).isFile()
         ) {
           const ext = NodePath.extname(safePath).toLowerCase();
+          const cacheControl = ext === ".js" || ext === ".css" ? "no-store" : "no-cache";
           res.writeHead(200, {
             "Content-Type": ASSET_MIME_TYPES[ext] || "application/octet-stream",
-            "Cache-Control": "no-cache",
+            "Cache-Control": cacheControl,
           });
           NodeFS.createReadStream(safePath).pipe(res);
           return;

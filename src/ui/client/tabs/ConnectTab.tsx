@@ -22,6 +22,23 @@ export interface ConnectTabProps {
   readonly onReload: () => Promise<void>;
 }
 
+function FolderRowIcon() {
+  return (
+    <svg className="reins-native-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z" />
+    </svg>
+  );
+}
+
+function HarnessRowIcon() {
+  return (
+    <svg className="reins-native-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="4 17 10 11 4 5" />
+      <line x1="12" y1="19" x2="20" y2="19" />
+    </svg>
+  );
+}
+
 export function ConnectTab({
   locale,
   status,
@@ -39,7 +56,10 @@ export function ConnectTab({
   const tc = UI_TEXT[locale].connect;
   const t3 = status?.t3;
   const projects = status?.projects ?? [];
-  const providers = status?.providers ?? [];
+  const providers = [...(status?.providers ?? [])].sort(
+    (a, b) => Number(b.status === "ready") - Number(a.status === "ready"),
+  );
+  const readyProvidersCount = providers.filter((p) => p.status === "ready").length;
 
   async function handlePair() {
     const val = pairingInput.trim();
@@ -86,7 +106,7 @@ export function ConnectTab({
               loading ? (
                 <ThinkingLoader size="sm" phases={[...tc.probingPhases]} done={Boolean(t3)} />
               ) : t3?.connected ? (
-                <Badge tone="success" live>
+                <Badge tone="success" dot>
                   {tc.connected}
                 </Badge>
               ) : t3?.effectiveOrigin ? (
@@ -225,7 +245,7 @@ export function ConnectTab({
             <EmptyState bare title={tc.emptyTitle} text={tc.emptyText} />
           ) : (
             <div className="reins-grid-2">
-              <div className="reins-stack" style={{ gap: 8 }}>
+              <div className="reins-stack" style={{ gap: 7 }}>
                 <div className="reins-kv-label">
                   {tc.workspacesHeading} ({projects.length})
                 </div>
@@ -234,6 +254,7 @@ export function ConnectTab({
                     <div key={p.projectId} className="reins-native-row">
                       <div className="reins-native-row-main">
                         <span className="reins-led" data-state="ok" />
+                        <FolderRowIcon />
                         <span className="reins-native-row-title">{p.title}</span>
                       </div>
                       <span className="reins-native-row-path" title={p.workspaceRoot}>
@@ -244,9 +265,9 @@ export function ConnectTab({
                 </div>
               </div>
 
-              <div className="reins-stack" style={{ gap: 8 }}>
+              <div className="reins-stack" style={{ gap: 7 }}>
                 <div className="reins-kv-label">
-                  {tc.harnessesHeading} ({providers.length})
+                  {tc.harnessesHeading} ({readyProvidersCount} / {providers.length})
                 </div>
                 <div className="reins-native-list">
                   {providers.map((p) => {
@@ -255,6 +276,7 @@ export function ConnectTab({
                       <div key={p.instanceId} className="reins-native-row">
                         <div className="reins-native-row-main">
                           <span className="reins-led" data-state={ready ? "ok" : "off"} />
+                          <HarnessRowIcon />
                           <span className="reins-native-row-title">
                             {p.displayName || p.instanceId}
                           </span>

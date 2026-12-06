@@ -9776,6 +9776,7 @@ var import_websocket_server = __toESM(require_websocket_server(), 1);
 var wrapper_default = import_websocket.default;
 
 // src/ui/panelHtml.ts
+var THEME_BOOT_SCRIPT = `<script>(function(){try{var m=localStorage.getItem("t3-reins-theme");var d=m==="dark"||(!m&&matchMedia("(prefers-color-scheme: dark)").matches);if(d){document.documentElement.classList.add("dark");document.documentElement.dataset.theme="dark";}}catch(e){}})();</script>`;
 function renderLoginPageHtml(options) {
   const bootPayload = JSON.stringify({
     nextPath: options.nextPath || "/",
@@ -9788,12 +9789,13 @@ function renderLoginPageHtml(options) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>T3 Reins \xB7 Access Key Gate</title>
-  <link rel="stylesheet" href="/reins/assets/theme.css" />
+  ${THEME_BOOT_SCRIPT}
+  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.2.2" />
 </head>
 <body>
   <div id="root"></div>
   <script>window.__REINS_LOGIN__ = ${bootPayload};</script>
-  <script src="/reins/assets/reins-login.js" defer></script>
+  <script src="/reins/assets/reins-login.js?v=0.2.2" defer></script>
 </body>
 </html>`;
 }
@@ -9803,13 +9805,14 @@ function renderControlPanelHtml() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>T3 Reins \xB7 SuperAgent Control Plane</title>
-  <link rel="stylesheet" href="/reins/assets/theme.css" />
+  <title>T3 Reins \xB7 Control Plane</title>
+  ${THEME_BOOT_SCRIPT}
+  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.2.2" />
 </head>
 <body>
   <div id="root"></div>
   <script>window.__REINS_BOOT__ = { ready: true };</script>
-  <script src="/reins/assets/reins-app.js" defer></script>
+  <script src="/reins/assets/reins-app.js?v=0.2.2" defer></script>
 </body>
 </html>`;
 }
@@ -10038,9 +10041,10 @@ var ReinsProxyServer = class {
         const safePath = NodePath4.resolve(DIST_UI_DIR, decodeURIComponent(rel));
         if (safePath.startsWith(DIST_UI_DIR + NodePath4.sep) && NodeFS3.existsSync(safePath) && NodeFS3.statSync(safePath).isFile()) {
           const ext = NodePath4.extname(safePath).toLowerCase();
+          const cacheControl = ext === ".js" || ext === ".css" ? "no-store" : "no-cache";
           res.writeHead(200, {
             "Content-Type": ASSET_MIME_TYPES[ext] || "application/octet-stream",
-            "Cache-Control": "no-cache"
+            "Cache-Control": cacheControl
           });
           NodeFS3.createReadStream(safePath).pipe(res);
           return;

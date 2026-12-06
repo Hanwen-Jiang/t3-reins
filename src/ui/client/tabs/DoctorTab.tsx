@@ -108,39 +108,43 @@ export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps)
         <CardContent>
           <div className="reins-kv-grid">
             <div className="reins-kv-box">
-              <span className="reins-kv-label">{td.proxyLabel}</span>
+              <div className="reins-kv-top">
+                <span className="reins-kv-label">{td.proxyLabel}</span>
+                <Badge size="sm" tone="success" dot>
+                  {td.proxyOnline}
+                </Badge>
+              </div>
               <span className="reins-kv-val reins-mono">{status?.proxyOrigin || "—"}</span>
-              <Badge tone="success" dot style={{ alignSelf: "flex-start" }}>
-                {td.proxyOnline}
-              </Badge>
             </div>
             <div className="reins-kv-box">
-              <span className="reins-kv-label">{td.rpcLabel}</span>
+              <div className="reins-kv-top">
+                <span className="reins-kv-label">{td.rpcLabel}</span>
+                <Badge size="sm" tone={status?.t3.connected ? "success" : "warning"} dot>
+                  {status?.t3.connected ? td.rpcConnected : td.rpcDisconnected}
+                </Badge>
+              </div>
               <span className="reins-kv-val reins-mono">{status?.t3.effectiveOrigin || td.rpcMissing}</span>
-              <Badge tone={status?.t3.connected ? "success" : "warning"} dot style={{ alignSelf: "flex-start" }}>
-                {status?.t3.connected ? td.rpcConnected : td.rpcDisconnected}
-              </Badge>
             </div>
             <div className="reins-kv-box">
-              <span className="reins-kv-label">{td.tunnelLabel}</span>
+              <div className="reins-kv-top">
+                <span className="reins-kv-label">{td.tunnelLabel}</span>
+                <Badge size="sm" tone={status?.tunnel.status === "running" ? "success" : "neutral"} dot>
+                  {status?.tunnel.mode || "off"} · {status?.tunnel.status || "stopped"}
+                </Badge>
+              </div>
               <span className="reins-kv-val reins-mono">{status?.tunnel.publicUrl || td.tunnelLocalOnly}</span>
-              <Badge
-                tone={status?.tunnel.status === "running" ? "success" : "neutral"}
-                dot
-                style={{ alignSelf: "flex-start" }}
-              >
-                {status?.tunnel.mode || "off"} · {status?.tunnel.status || "stopped"}
-              </Badge>
             </div>
             <div className="reins-kv-box">
-              <span className="reins-kv-label">{td.akEntriesLabel}</span>
+              <div className="reins-kv-top">
+                <span className="reins-kv-label">{td.akEntriesLabel}</span>
+                <Badge size="sm" tone={status?.accessKey.enabled ? "success" : "warning"} dot>
+                  {status?.accessKey.enabled ? td.akOn : td.akOff}
+                </Badge>
+              </div>
               <span className="reins-kv-val">
                 {td.onlinePrefix}
                 {activeEntries} / {entries.length}
               </span>
-              <Badge tone={status?.accessKey.enabled ? "success" : "warning"} dot style={{ alignSelf: "flex-start" }}>
-                {status?.accessKey.enabled ? td.akOn : td.akOff}
-              </Badge>
             </div>
           </div>
         </CardContent>

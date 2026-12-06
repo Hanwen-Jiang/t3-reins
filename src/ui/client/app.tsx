@@ -50,9 +50,31 @@ function NavIcon({ tab }: { readonly tab: MainTab }) {
   }
 }
 
+function GuideButtonIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+    </svg>
+  );
+}
+
+function RefreshButtonIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  );
+}
+
+function isMacPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Mac/i.test(navigator.platform || navigator.userAgent);
+}
+
 function isTauriMacEnvironment(): boolean {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return false;
-  return /Mac/i.test(navigator.platform || navigator.userAgent);
+  return isMacPlatform();
 }
 
 function formatEndpointCompact(url: string | null | undefined, fallback: string): string {
@@ -85,7 +107,9 @@ function App() {
     entries: false,
   });
 
+  const isMac = isMacPlatform();
   const isTauriMac = isTauriMacEnvironment();
+  const modSymbol = isMac ? "⌘" : "⌃";
   const t = UI_TEXT[locale];
 
   useEffect(() => {
@@ -192,21 +216,24 @@ function App() {
 
   const navItems: Array<{
     id: MainTab;
+    shortcut: string;
     label: string;
     sub: string;
     led?: "ok" | "warn" | "err" | "off";
     count?: number;
   }> = [
-    { id: "bind", label: t.nav.bind, sub: t.nav.bindSub, led: t3Led },
-    { id: "tunnel", label: t.nav.tunnel, sub: t.nav.tunnelSub, led: tunLed },
+    { id: "bind", shortcut: `${modSymbol}1`, label: t.nav.bind, sub: t.nav.bindSub, led: t3Led },
+    { id: "tunnel", shortcut: `${modSymbol}2`, label: t.nav.tunnel, sub: t.nav.tunnelSub, led: tunLed },
     {
       id: "entries",
+      shortcut: `${modSymbol}3`,
       label: t.nav.entries,
       sub: t.nav.entriesSub,
       count: entries.length || undefined,
     },
     {
       id: "doctor",
+      shortcut: `${modSymbol}4`,
       label: t.nav.doctor,
       sub: t.nav.doctorSub,
       led: svcOk ? "ok" : "warn",
@@ -234,7 +261,7 @@ function App() {
               </span>
             </div>
           </div>
-          <span className="reins-version-pill">v0.2.1</span>
+          <span className="reins-version-pill">v0.2.2</span>
         </div>
 
         <nav className="reins-nav-section" aria-label={t.nav.sectionLabel}>
@@ -253,6 +280,7 @@ function App() {
                 >
                   <NavIcon tab={item.id} />
                   <span className="reins-nav-label">{item.label}</span>
+                  <kbd className="reins-kbd">{item.shortcut}</kbd>
                   {item.count !== undefined && <span className="reins-nav-count">{item.count}</span>}
                   {item.led && <span className="reins-led" data-state={item.led} />}
                 </button>
@@ -312,6 +340,8 @@ function App() {
           <div className="reins-sidebar-switches">
             <SegmentedControl
               aria-label="Language"
+              variant="tray"
+              fullWidth
               size="sm"
               value={locale}
               onChange={(v) => setLocale(v as Locale)}
@@ -322,6 +352,8 @@ function App() {
             />
             <SegmentedControl
               aria-label="Theme"
+              variant="tray"
+              fullWidth
               size="sm"
               value={theme}
               onChange={(v) => setTheme(v as "light" | "dark")}
@@ -340,6 +372,7 @@ function App() {
             <h1 className="reins-pane-title" data-tauri-drag-region>
               {activeNav.label}
             </h1>
+            <span className="reins-pane-divider" aria-hidden="true" />
             <span className="reins-pane-sub" data-tauri-drag-region>
               {activeNav.sub}
             </span>
@@ -350,6 +383,7 @@ function App() {
               <Button
                 variant={activeGuideOpen ? "primary" : "secondary"}
                 size="sm"
+                icon={<GuideButtonIcon />}
                 onClick={() =>
                   setGuideOpenByTab((prev) => ({ ...prev, [tab]: !prev[tab as GuideTab] }))
                 }
@@ -360,6 +394,8 @@ function App() {
             <Button
               variant="secondary"
               size="sm"
+              icon={<RefreshButtonIcon />}
+              title={`${t.toolbar.refresh} (${modSymbol}R)`}
               loading={refreshing}
               onClick={() => void reloadAll(true)}
             >

@@ -1,6 +1,6 @@
 {
   "name": "t3-reins",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Autonomous SuperAgent control plane, remote gateway, and multi-channel entry-point engine (Feishu/Lark, Webhook/CI, Telegram, Slack) for T3 Code.",
   "type": "module",
   "license": "MIT",
