@@ -1,0 +1,44 @@
+{
+  "name": "t3-reins",
+  "version": "0.1.0",
+  "description": "Zero-modification standalone companion for T3 Code with self-service Cloudflare Tunnel, Access Key remote gate, and OpenReins Feishu/Webhook entry points.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hanwen-Jiang/t3-reins.git"
+  },
+  "homepage": "https://github.com/Hanwen-Jiang/t3-reins#readme",
+  "bugs": {
+    "url": "https://github.com/Hanwen-Jiang/t3-reins/issues"
+  },
+  "bin": {
+    "t3-reins": "./bin/t3-reins.mjs"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts start",
+    "start": "node --experimental-strip-types src/cli.ts start",
+    "build": "node scripts/build-ui.mjs",
+    "build:ui": "node scripts/build-ui.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  }
+}

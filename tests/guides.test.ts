@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildCloudflareAiPrompt,
+  buildFeishuAiPrompt,
+  buildSetupGuides,
+  FEISHU_PERMISSIONS_JSON,
+  FEISHU_REQUIRED_SCOPES,
+} from "../src/guides/setupGuides.ts";
+
+describe("setupGuides & AI prompt generators", () => {
+  it("exports valid Feishu batch permissions JSON with all required IM & doc scopes", () => {
+    const parsed = JSON.parse(FEISHU_PERMISSIONS_JSON) as {
+      scopes: { tenant: string[]; user: string[] };
+    };
+    expect(parsed.scopes.tenant).toEqual([...FEISHU_REQUIRED_SCOPES]);
+    expect(parsed.scopes.tenant).toContain("im:message.receive_v1".replace(".receive_v1", ""));
+    expect(parsed.scopes.tenant).toContain("im:message:send_as_bot");
+    expect(parsed.scopes.tenant).toContain("docx:document");
+    expect(parsed.scopes.tenant).toContain("sheets:spreadsheet");
+  });
+
+  it("interpolates proxy port and custom hostname into Cloudflare AI prompts", () => {
+    const namedPrompt = buildCloudflareAiPrompt({
+      proxyPort: 19999,
+      hostname: "t3.acme.dev",
+      mode: "named",
+    });
+    expect(namedPrompt).toContain("http://127.0.0.1:19999");
+    expect(namedPrompt).toContain("t3.acme.dev");
+    expect(namedPrompt).toContain("cloudflared tunnel route dns t3-reins t3.acme.dev");
+
+    const quickPrompt = buildCloudflareAiPrompt({ proxyPort: 19999, mode: "quick" });
+    expect(quickPrompt).toContain("--url http://127.0.0.1:19999");
+  });
+
+  it("builds complete setup guides payload including Feishu event keys and AI prompts", () => {
+    const guides = buildSetupGuides({ proxyPort: 18789, hostname: "t3.demo.dev" });
+    expect(guides.cloudflare.modes.length).toBeGreaterThanOrEqual(4);
+    expect(guides.feishu.steps.length).toBe(4);
+    expect(guides.feishu.eventKeys.map((e) => e.key)).toEqual([
+      "im.message.receive_v1",
+      "card.action.trigger",
+    ]);
+    expect(buildFeishuAiPrompt({ proxyPort: 18789 })).toContain("im.message.receive_v1");
+  });
+});

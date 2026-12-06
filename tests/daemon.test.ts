@@ -1,0 +1,95 @@
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  buildLaunchdPlist,
+  buildSystemdUnit,
+  DaemonServiceManager,
+  LAUNCHD_LABEL,
+} from "../src/service/daemon.ts";
+import { renderControlPanelHtml, renderLoginPageHtml } from "../src/ui/panelHtml.ts";
+
+describe("DaemonServiceManager & unit builders", () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const d of dirs.splice(0)) {
+      NodeFS.rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it("renders valid macOS launchd plist with XML escaping and KeepAlive/RunAtLoad", () => {
+    const plist = buildLaunchdPlist({
+      label: LAUNCHD_LABEL,
+      nodePath: "/opt/node/bin/node",
+      cliPath: "/Users/test/t3&reins/src/cli.ts",
+      workingDirectory: "/Users/test/t3&reins",
+      port: 18789,
+      host: "127.0.0.1",
+      dataDir: "/Users/test/.t3-reins",
+      t3Origin: "http://127.0.0.1:3773?a=1&b=2",
+      logOutPath: "/Users/test/.t3-reins/logs/stdout.log",
+      logErrPath: "/Users/test/.t3-reins/logs/stderr.log",
+      homeDir: "/Users/test",
+      pathEnv: "/opt/node/bin:/opt/homebrew/bin:/usr/bin:/bin",
+    });
+
+    expect(plist).toContain(`<string>${LAUNCHD_LABEL}</string>`);
+    expect(plist).toContain("<string>/Users/test/t3&amp;reins/src/cli.ts</string>");
+    expect(plist).toContain("<string>http://127.0.0.1:3773?a=1&amp;b=2</string>");
+    expect(plist).toContain("<key>RunAtLoad</key>\n  <true/>");
+    expect(plist).toContain("<key>KeepAlive</key>\n  <true/>");
+  });
+
+  it("renders valid Linux systemd user service unit", () => {
+    const unit = buildSystemdUnit({
+      nodePath: "/usr/bin/node",
+      cliPath: "/opt/t3-reins/src/cli.ts",
+      workingDirectory: "/opt/t3-reins",
+      port: 18789,
+      host: "127.0.0.1",
+      dataDir: "/home/u/.t3-reins",
+      logOutPath: "/home/u/.t3-reins/logs/stdout.log",
+      logErrPath: "/home/u/.t3-reins/logs/stderr.log",
+      homeDir: "/home/u",
+      pathEnv: "/usr/bin:/bin",
+    });
+
+    expect(unit).toContain("Type=simple");
+    expect(unit).toContain("Restart=always");
+    expect(unit).toContain("WantedBy=default.target");
+    expect(unit).toContain("/usr/bin/node --no-warnings --experimental-strip-types /opt/t3-reins/src/cli.ts start --no-open");
+  });
+
+  it("reads recent stdout and stderr log tails cleanly", () => {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-reins-daemon-"));
+    dirs.push(dir);
+    const logsDir = NodePath.join(dir, "logs");
+    NodeFS.mkdirSync(logsDir, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(logsDir, "stdout.log"), "l1\nl2\nl3\nl4\n");
+    NodeFS.writeFileSync(NodePath.join(logsDir, "stderr.log"), "err1\n");
+
+    const mgr = new DaemonServiceManager({
+      projectRoot: "/opt/t3-reins",
+      dataDir: dir,
+      defaultPort: 18789,
+      defaultHost: "127.0.0.1",
+    });
+
+    const tail = mgr.readRecentLogs(3);
+    expect(tail.stdout).toBe("l3\nl4");
+    expect(tail.stderr).toBe("err1");
+  });
+
+  it("renders syntactically valid inline JavaScript in panel and login HTML", () => {
+    for (const html of [
+      renderControlPanelHtml(),
+      renderLoginPageHtml({ nextPath: "/", publicUrl: null, accessKeyEnabled: true }),
+    ]) {
+      const match = /<script>([\s\S]*?)<\/script>/.exec(html);
+      expect(match?.[1]).toBeTruthy();
+      expect(() => new Function(match![1]!)).not.toThrow();
+    }
+  });
+});
