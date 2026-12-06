@@ -1,3 +1,5 @@
+import os from "node:os";
+
 export const FEISHU_REQUIRED_SCOPES = [
   "im:message",
   "im:message.p2p_msg:readonly",
@@ -52,14 +54,42 @@ export interface SetupGuidesPayload {
   };
 }
 
+export function deriveDeviceSlug(rawHostname?: string): string {
+  const base = (rawHostname ?? os.hostname())
+    .trim()
+    .replace(/\.(?:local|lan|home|internal)$/i, "")
+    .replace(
+      /^[a-z0-9-]+?(?:de|'?s-|-s-?)(macbook(?:-[a-z0-9]+)*|imac(?:-[a-z0-9]+)*|mac-(?:mini|studio|pro)(?:-[a-z0-9]+)*)$/i,
+      "$1",
+    );
+  const normalized = base
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32)
+    .replace(/-+$/g, "");
+  return normalized || "host";
+}
+
+export function buildSuggestedHostname(deviceSlug?: string, baseDomain = "your-domain.com"): string {
+  return `t3-${deriveDeviceSlug(deviceSlug)}.${baseDomain}`;
+}
+
+export function buildSuggestedTunnelName(deviceSlug?: string): string {
+  return `t3-reins-${deriveDeviceSlug(deviceSlug)}`;
+}
+
 export function buildCloudflareAiPrompt(options?: {
   readonly proxyPort?: number;
   readonly hostname?: string | null;
+  readonly deviceSlug?: string | null;
   readonly mode?: "named" | "quick" | "cli";
   readonly lang?: "zh" | "en";
 }): string {
   const port = options?.proxyPort && options.proxyPort > 0 ? options.proxyPort : 18789;
-  const host = options?.hostname?.trim() || "t3.example.com";
+  const slug = deriveDeviceSlug(options?.deviceSlug?.trim() || undefined);
+  const tunnelName = buildSuggestedTunnelName(slug);
+  const host = options?.hostname?.trim() || `t3-${slug}.example.com`;
   const targetUrl = `http://127.0.0.1:${port}`;
   const isEn = options?.lang === "en";
 
@@ -90,13 +120,13 @@ export function buildCloudflareAiPrompt(options?: {
       ``,
       `Target parameters:`,
       `- Local loopback URL: ${targetUrl} (use 127.0.0.1 instead of localhost or [::1])`,
-      `- Target hostname: ${host} (ask me first if not decided)`,
+      `- Target hostname: ${host} (ask me first if not decided; prefer single-level t3-<device>.<domain> so multi-device tunnels do not collide and free Cloudflare *.<domain> Universal SSL works without paid ACM)`,
       ``,
       `Steps:`,
       `1. Check \`cloudflared --version\`; install the latest stable release if missing.`,
       `2. Run \`cloudflared tunnel login\` if ~/.cloudflared/cert.pem does not exist, and pause for browser domain authorization.`,
-      `3. Create named tunnel: \`cloudflared tunnel create t3-reins\` and configure DNS: \`cloudflared tunnel route dns t3-reins ${host}\`.`,
-      `4. Retrieve the token (\`cloudflared tunnel token t3-reins\`) or write ~/.cloudflared/config.yml routing \`${host}\` -> \`${targetUrl}\` (use \`--protocol http2\` if UDP QUIC is blocked).`,
+      `3. Create named tunnel: \`cloudflared tunnel create ${tunnelName}\` and configure DNS: \`cloudflared tunnel route dns ${tunnelName} ${host}\`.`,
+      `4. Retrieve the token (\`cloudflared tunnel token ${tunnelName}\`) or write ~/.cloudflared/config.yml routing \`${host}\` -> \`${targetUrl}\` (use \`--protocol http2\` if UDP QUIC is blocked).`,
       `5. Verify \`https://${host}/reins/login\` returns HTTP 200 and remind me to enable the Access Key gate.`,
     ].join("\n");
   }
@@ -106,13 +136,13 @@ export function buildCloudflareAiPrompt(options?: {
     ``,
     `目标参数：`,
     `- 本地回环服务地址：${targetUrl}（请务必使用 127.0.0.1 而非 localhost 或 [::1]）`,
-    `- 期望绑定域名：${host}（如尚未决定，请先询问我）`,
+    `- 期望绑定域名：${host}（如尚未决定，请先询问我；推荐用单层子域 \`t3-<设备名>.你的域名\`，多设备互不冲突且直接兼容 Cloudflare 免费 \`*.你的域名\` SSL 证书，无需加购 ACM）`,
     ``,
     `请按以下步骤逐步检查并执行（需要我在浏览器登录授权时请停下来提示我）：`,
     `1. 检查 \`cloudflared --version\` 是否可用；如未安装，请安装最新稳定版（macOS 优先 \`brew install cloudflared\`）。`,
     `2. 运行 \`cloudflared tunnel login\`（如 ~/.cloudflared/cert.pem 尚不存在），让我在浏览器中选中目标 Cloudflare 域名完成授权。`,
-    `3. 创建命名隧道：\`cloudflared tunnel create t3-reins\`，并自动配置 DNS CNAME：\`cloudflared tunnel route dns t3-reins ${host}\`。`,
-    `4. 获取该隧道的运行 Token（\`cloudflared tunnel token t3-reins\`）或生成 ~/.cloudflared/config.yml，使 \`${host}\` 的入站流量转发到 \`${targetUrl}\`（如遇 UDP QUIC 受限网络，启用 \`--protocol http2\`）。`,
+    `3. 创建命名隧道：\`cloudflared tunnel create ${tunnelName}\`，并自动配置 DNS CNAME：\`cloudflared tunnel route dns ${tunnelName} ${host}\`。`,
+    `4. 获取该隧道的运行 Token（\`cloudflared tunnel token ${tunnelName}\`）或生成 ~/.cloudflared/config.yml，使 \`${host}\` 的入站流量转发到 \`${targetUrl}\`（如遇 UDP QUIC 受限网络，启用 \`--protocol http2\`）。`,
     `5. 验证 HTTPS 访问 \`https://${host}/reins/login\` 是否返回 200，并输出要粘贴进「T3 Reins 控制面板 → 远程隧道 & 密钥」的最终参数，同时提醒我启用 Access Key 防护。`,
   ].join("\n");
 }
@@ -159,11 +189,14 @@ export function buildFeishuAiPrompt(options?: {
 export function buildSetupGuides(options?: {
   readonly proxyPort?: number;
   readonly hostname?: string | null;
+  readonly deviceSlug?: string | null;
   readonly publicUrl?: string | null;
   readonly lang?: "zh" | "en";
 }): SetupGuidesPayload {
   const port = options?.proxyPort && options.proxyPort > 0 ? options.proxyPort : 18789;
-  const host = options?.hostname?.trim() || "t3.example.com";
+  const slug = deriveDeviceSlug(options?.deviceSlug?.trim() || undefined);
+  const host = options?.hostname?.trim() || `t3-${slug}.example.com`;
+  const suggestedExampleHost = buildSuggestedHostname(slug);
   const isEn = options?.lang === "en";
 
   if (isEn) {
@@ -200,7 +233,9 @@ export function buildSetupGuides(options?: {
               {
                 title: "1. Create Tunnel in Zero Trust",
                 summary: "Open Networks -> Tunnels and copy the Cloudflared token.",
-                details: [`Point Public Hostname HTTP to 127.0.0.1:${port}.`],
+                details: [
+                  `Point Public Hostname HTTP to 127.0.0.1:${port} (recommended hostname: ${suggestedExampleHost}).`,
+                ],
               },
               {
                 title: "2. Save Token in T3 Reins",
@@ -236,7 +271,12 @@ export function buildSetupGuides(options?: {
             ],
           },
         ],
-        defaultAiPrompt: buildCloudflareAiPrompt({ proxyPort: port, hostname: host, lang: "en" }),
+        defaultAiPrompt: buildCloudflareAiPrompt({
+          proxyPort: port,
+          hostname: host,
+          deviceSlug: slug,
+          lang: "en",
+        }),
       },
       feishu: {
         title: "Feishu / Lark Entry Point Setup",
@@ -332,7 +372,7 @@ export function buildSetupGuides(options?: {
               title: "2. 绑定 Public Hostname 到本地代理端口",
               summary: "把自定义二级域名指向 127.0.0.1 回环端口。",
               details: [
-                `在 Public Hostname 中选 HTTP，URL 填写 \`127.0.0.1:${port}\`（不要写 localhost 或 [::1]）。`,
+                `在 Public Hostname 中选 HTTP，URL 填写 \`127.0.0.1:${port}\`（不要写 localhost 或 [::1]；推荐域名格式如 \`${suggestedExampleHost}\`）。`,
               ],
             },
             {
@@ -375,7 +415,12 @@ export function buildSetupGuides(options?: {
           ],
         },
       ],
-      defaultAiPrompt: buildCloudflareAiPrompt({ proxyPort: port, hostname: host, lang: "zh" }),
+      defaultAiPrompt: buildCloudflareAiPrompt({
+        proxyPort: port,
+        hostname: host,
+        deviceSlug: slug,
+        lang: "zh",
+      }),
     },
     feishu: {
       title: "飞书（Lark）机器人接入点配置引导",

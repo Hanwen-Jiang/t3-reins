@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { buildSuggestedHostname, deriveDeviceSlug } from "../guides/setupGuides.ts";
 import type { ReinsStore } from "../store.ts";
 import type {
   TunnelConfigInput,
@@ -302,6 +303,9 @@ export class CloudflareTunnelManager {
             : null
           : this.runtime.publicUrl;
 
+    const deviceSlug = deriveDeviceSlug();
+    const suggestedHostname = buildSuggestedHostname(deviceSlug);
+
     return {
       mode: cfg.mode,
       status: effectiveStatus,
@@ -321,6 +325,8 @@ export class CloudflareTunnelManager {
       cloudflaredAvailable: detected.available,
       cloudflaredVersion: detected.version,
       cloudflaredPath: detected.path,
+      deviceSlug,
+      suggestedHostname,
     };
   }
 

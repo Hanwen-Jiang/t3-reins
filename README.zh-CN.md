@@ -34,7 +34,7 @@ T3 Reins 通过只读探测与标准 WebSocket RPC（`orchestrationProtocol=2`�
   - **Telegram Bot / Slack App 扩展槽位**：开箱即用的渠道 Schema，可将任意群聊或频道直接绑定到本地项目工作区与执行引擎。
   - **内置检查器与模拟器**：可在 `/reins` 页面或命令行 (`t3-reins entry simulate`) 实时演练路由计划与 Card 2.0 结构。
 - **自托管远程网关与鉴权锁**
-  - **Cloudflare 隧道管理**：支持一键秒启临时 `*.trycloudflare.com`（Quick Tunnel）、绑定永久 Zero Trust 自定义域名（Named Tunnel），或对接已有的 Tailscale Funnel / Nginx / Caddy 反代。
+  - **Cloudflare 隧道管理**：支持一键秒启临时 `*.trycloudflare.com`（Quick Tunnel）、绑定永久 Zero Trust 自定义域名（推荐多设备命名格式：`https://t3-<设备名>.你的域名`，防冲突且直接兼容 Cloudflare 免费 `*.域名` SSL 证书），或对接已有的 Tailscale Funnel / Nginx / Caddy 反代。
   - **Access Key 访问密钥锁**：使用 SHA-256 哈希与 HMAC 会话签名保护公网入口（`/reins/login`），本机 `127.0.0.1` 免密直连，同时完整保留原生移动端 DPoP 与 `wsTicket` 鉴权透传。
 - **中英文双语控制台 (`/reins`)**
   - **EN / 中文 & 浅色 / 深色切换**：控制台界面、接入点 Schema、AI 配置指令与登录页支持无缝切换。

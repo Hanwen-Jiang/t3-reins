@@ -556,9 +556,16 @@ export class ReinsProxyServer {
       const modeRaw = url.searchParams.get("mode");
       const mode = modeRaw === "quick" ? "quick" : "named";
       const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
-      const hostname = url.searchParams.get("hostname") || this.tunnel.getStatus().namedHostname;
+      const tun = this.tunnel.getStatus();
+      const hostname = url.searchParams.get("hostname") || tun.namedHostname;
       sendJson(res, 200, {
-        prompt: buildCloudflareAiPrompt({ proxyPort: this.actualPort, hostname, mode, lang }),
+        prompt: buildCloudflareAiPrompt({
+          proxyPort: this.actualPort,
+          hostname,
+          deviceSlug: tun.deviceSlug,
+          mode,
+          lang,
+        }),
       });
       return;
     }
@@ -578,6 +585,7 @@ export class ReinsProxyServer {
         buildSetupGuides({
           proxyPort: this.actualPort,
           hostname: tun.namedHostname,
+          deviceSlug: tun.deviceSlug,
           publicUrl: tun.publicUrl,
           lang,
         }),

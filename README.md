@@ -34,7 +34,7 @@ Feishu / Lark · Telegram · Slack · CI/Alert Webhooks · Remote Web & Mobile
   - **Telegram & Slack Extension Slots**: Schema-driven entry points to route chats and channels directly to workspace projects and harnesses.
   - **Built-In Simulator & Inspector**: Preview routing plans, Card 2.0 output, triggers, and delivery logs in `/reins` or via CLI (`t3-reins entry simulate`).
 - **Self-Hosted Remote Gateway & Auth Gate**
-  - **Cloudflare Tunnel Manager**: Launch ephemeral `*.trycloudflare.com` Quick Tunnels in seconds, bind permanent Zero Trust Named Tunnels, or front existing Tailscale Funnel / Nginx / Caddy proxies.
+  - **Cloudflare Tunnel Manager**: Launch ephemeral `*.trycloudflare.com` Quick Tunnels in seconds, bind permanent Zero Trust Named Tunnels (recommended multi-device hostname pattern: `https://t3-<device>.<your-domain>`, compatible with free Cloudflare `*.<domain>` Universal SSL), or front existing Tailscale Funnel / Nginx / Caddy proxies.
   - **Access Key Gate**: SHA-256 hashed remote access lock (`/reins/login`) protecting public routes while keeping `127.0.0.1` passwordless and transparently passing through native mobile `DPoP`, `/.well-known/t3/environment`, `/oauth/token`, and `?wsTicket=`.
 - **Visual Bilingual Console (`/reins`)**
   - **EN / 中文 & Light / Dark**: Instant language and theme switching across the console, schemas, AI setup prompts, and login gate.

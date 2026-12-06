@@ -27,6 +27,8 @@ export interface TunnelStatus {
   readonly cloudflaredAvailable: boolean;
   readonly cloudflaredVersion: string | null;
   readonly lastError: string | null;
+  readonly deviceSlug?: string;
+  readonly suggestedHostname?: string;
 }
 
 export interface AccessKeyStatus {

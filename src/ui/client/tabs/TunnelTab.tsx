@@ -26,6 +26,7 @@ export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) 
   const ak = status?.accessKey;
   const tt = UI_TEXT[locale].tunnel;
   const cancelLabel = UI_TEXT[locale].connect.cancel;
+  const suggestedHost = tun?.suggestedHostname || "t3-macbook-air.your-domain.com";
 
   const [mode, setMode] = useState<string>("off");
   const [namedToken, setNamedToken] = useState("");
@@ -278,9 +279,10 @@ export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) 
                   />
                   <TextField
                     label={tt.hostnameLabel}
+                    hint={tt.hostnameHint}
                     value={namedHostname}
                     onChange={(e) => setNamedHostname(e.target.value)}
-                    placeholder="t3.your-domain.com"
+                    placeholder={suggestedHost}
                   />
                 </>
               )}
@@ -289,7 +291,7 @@ export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) 
                   label={tt.externalLabel}
                   value={externalUrl}
                   onChange={(e) => setExternalUrl(e.target.value)}
-                  placeholder="https://t3.your-domain.com"
+                  placeholder={`https://${suggestedHost}`}
                 />
               )}
               <Select label={tt.protocolLabel} options={protocolOptions} value={protocol} onChange={setProtocol} />

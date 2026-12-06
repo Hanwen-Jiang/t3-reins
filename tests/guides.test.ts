@@ -3,6 +3,9 @@ import {
   buildCloudflareAiPrompt,
   buildFeishuAiPrompt,
   buildSetupGuides,
+  buildSuggestedHostname,
+  buildSuggestedTunnelName,
+  deriveDeviceSlug,
   FEISHU_PERMISSIONS_JSON,
   FEISHU_REQUIRED_SCOPES,
 } from "../src/guides/setupGuides.ts";
@@ -19,15 +22,24 @@ describe("setupGuides & AI prompt generators", () => {
     expect(parsed.scopes.tenant).toContain("sheets:spreadsheet");
   });
 
-  it("interpolates proxy port and custom hostname into Cloudflare AI prompts", () => {
+  it("interpolates proxy port, device slug, and custom hostname into Cloudflare AI prompts", () => {
+    expect(deriveDeviceSlug("alicedeMacBook-Air.local")).toBe("macbook-air");
+    expect(deriveDeviceSlug("Johns-MacBook-Pro.local")).toBe("macbook-pro");
+    expect(deriveDeviceSlug("win-gw")).toBe("win-gw");
+    expect(buildSuggestedHostname("macbook-air")).toBe("t3-macbook-air.your-domain.com");
+    expect(buildSuggestedTunnelName("macbook-air")).toBe("t3-reins-macbook-air");
+
     const namedPrompt = buildCloudflareAiPrompt({
       proxyPort: 19999,
-      hostname: "t3.acme.dev",
+      hostname: "t3-macbook-air.acme.dev",
+      deviceSlug: "macbook-air",
       mode: "named",
     });
     expect(namedPrompt).toContain("http://127.0.0.1:19999");
-    expect(namedPrompt).toContain("t3.acme.dev");
-    expect(namedPrompt).toContain("cloudflared tunnel route dns t3-reins t3.acme.dev");
+    expect(namedPrompt).toContain("t3-macbook-air.acme.dev");
+    expect(namedPrompt).toContain(
+      "cloudflared tunnel route dns t3-reins-macbook-air t3-macbook-air.acme.dev",
+    );
 
     const quickPrompt = buildCloudflareAiPrompt({ proxyPort: 19999, mode: "quick" });
     expect(quickPrompt).toContain("--url http://127.0.0.1:19999");
