@@ -523,7 +523,14 @@ export class DaemonServiceManager {
       const target = `${domain}/${LAUNCHD_LABEL}`;
 
       execSafe("launchctl", ["bootout", target]);
-      const boot = execSafe("launchctl", ["bootstrap", domain, unitPath]);
+      let boot = { ok: false, stdout: "", stderr: "" };
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        if (attempt > 0) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        boot = execSafe("launchctl", ["bootstrap", domain, unitPath]);
+        if (boot.ok) break;
+      }
       if (!boot.ok) {
         const legacy = execSafe("launchctl", ["load", "-w", unitPath]);
         if (!legacy.ok) {
