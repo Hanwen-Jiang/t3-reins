@@ -47,7 +47,7 @@ T3 Reins 通过只读探测与标准 WebSocket RPC（`orchestrationProtocol=2`�
 
 ## 一键安装（macOS / Linux / Windows）
 
-确认本机已安装 **Node.js >= 22.16** 与 **Git** 后直接运行：
+**零前置依赖开箱即用**：无需提前安装 Git 或 pnpm，也无需手动编译；若本机缺少 Node.js >= 22.16，脚本会自动下载隔离版便携 Node 22.16 并直接安装预打包成品与后台常驻服务：
 
 **macOS / Linux：**
 ```bash
@@ -59,15 +59,22 @@ curl -fsSL https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/
 irm https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/install.ps1 | iex
 ```
 
+**已有 Node.js >= 22.16 也可直接通过 npm 零依赖全局安装：**
+```bash
+npm install -g github:Hanwen-Jiang/t3-reins && t3-reins service install
+```
+
+所有版本预构建 `.tar.gz` / `.zip` 离线包也同步发布在 [GitHub Releases](https://github.com/Hanwen-Jiang/t3-reins/releases)。
+
 ---
 
 ## 从源码三步启动
 
-### 1. 安装依赖并构建前端界面（Node.js >= 22.16）
+### 1. 安装依赖并构建成品包（Node.js >= 22.16）
 
 ```bash
 pnpm install
-pnpm run build:ui
+pnpm run build
 ```
 
 ### 2. 安装后台常驻服务与全局 CLI

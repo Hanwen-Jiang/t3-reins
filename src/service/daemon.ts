@@ -111,7 +111,7 @@ export function buildWindowsHiddenVbs(ps1Path: string): string {
 }
 
 export function buildWindowsCliCmd(nodePath: string, binSourcePath: string): string {
-  return `@echo off\r\n"${nodePath}" --no-warnings --experimental-strip-types "${binSourcePath}" %*\r\n`;
+  return `@echo off\r\n"${nodePath}" --no-warnings "${binSourcePath}" %*\r\n`;
 }
 
 function isPidAlive(pid: number): boolean {
@@ -126,10 +126,11 @@ function isPidAlive(pid: number): boolean {
 }
 
 export function buildProgramArgs(options: DaemonUnitBuildOptions): string[] {
-  const args = [
-    options.nodePath,
-    "--no-warnings",
-    "--experimental-strip-types",
+  const args = [options.nodePath, "--no-warnings"];
+  if (options.cliPath.endsWith(".ts")) {
+    args.push("--experimental-strip-types");
+  }
+  args.push(
     options.cliPath,
     "start",
     "--no-open",
@@ -139,7 +140,7 @@ export function buildProgramArgs(options: DaemonUnitBuildOptions): string[] {
     options.host,
     "--data-dir",
     options.dataDir,
-  ];
+  );
   if (options.t3Origin?.trim()) {
     args.push("--t3-origin", options.t3Origin.trim());
   }
@@ -442,16 +443,16 @@ export class DaemonServiceManager {
     if (!NodeFS.existsSync(binSource)) return false;
     try {
       const target = this.getGlobalCliPath();
+      const nodeBin = resolveRealNodeBinary();
       NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
       if (process.platform === "win32") {
-        const nodeBin = resolveRealNodeBinary();
         NodeFS.writeFileSync(target, buildWindowsCliCmd(nodeBin, binSource), "utf8");
         const bashShim = NodePath.join(NodePath.dirname(target), "t3-reins");
         const posixBin = binSource.replace(/\\/g, "/");
         const posixNode = nodeBin.replace(/\\/g, "/");
         NodeFS.writeFileSync(
           bashShim,
-          `#!/usr/bin/env sh\nexec "${posixNode}" --no-warnings --experimental-strip-types "${posixBin}" "$@"\n`,
+          `#!/usr/bin/env sh\nexec "${posixNode}" --no-warnings "${posixBin}" "$@"\n`,
           "utf8",
         );
         return true;
@@ -463,7 +464,14 @@ export class DaemonServiceManager {
       } catch {
         // Does not exist yet.
       }
-      NodeFS.symlinkSync(binSource, target);
+      const escapedNode = nodeBin.replace(/"/g, '\\"');
+      const escapedBin = binSource.replace(/"/g, '\\"');
+      NodeFS.writeFileSync(
+        target,
+        `#!/usr/bin/env sh\nexec "${escapedNode}" --no-warnings "${escapedBin}" "$@"\n`,
+        { encoding: "utf8", mode: 0o755 },
+      );
+      NodeFS.chmodSync(target, 0o755);
       return true;
     } catch {
       return false;
@@ -488,7 +496,10 @@ export class DaemonServiceManager {
     this.installGlobalCli();
 
     const nodeBin = resolveRealNodeBinary();
-    const cliEntry = NodePath.join(this.projectRoot, "src", "cli.ts");
+    const distCli = NodePath.join(this.projectRoot, "dist", "cli.mjs");
+    const cliEntry = NodeFS.existsSync(distCli)
+      ? distCli
+      : NodePath.join(this.projectRoot, "src", "cli.ts");
     const buildOpts: DaemonUnitBuildOptions = {
       label: LAUNCHD_LABEL,
       nodePath: nodeBin,

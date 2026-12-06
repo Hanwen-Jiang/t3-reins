@@ -6,3 +6,4 @@ node_modules/
 *.sqlite-*
 secrets.json
 .DS_Store
+release/

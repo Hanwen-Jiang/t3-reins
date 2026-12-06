@@ -1,72 +1,107 @@
 $ErrorActionPreference = "Stop"
 
-$RepoUrl = if ($env:T3_REINS_REPO_URL) { $env:T3_REINS_REPO_URL } else { "https://github.com/Hanwen-Jiang/t3-reins.git" }
+$ReleaseUrl = if ($env:T3_REINS_RELEASE_URL) { $env:T3_REINS_RELEASE_URL } else { "https://github.com/Hanwen-Jiang/t3-reins/releases/latest/download/t3-reins-latest.zip" }
 $InstallDir = if ($env:T3_REINS_INSTALL_DIR) { $env:T3_REINS_INSTALL_DIR } else { Join-Path $HOME ".t3-reins-app" }
-$Branch = if ($env:T3_REINS_BRANCH) { $env:T3_REINS_BRANCH } else { "main" }
+$RuntimeDir = if ($env:T3_REINS_RUNTIME_DIR) { $env:T3_REINS_RUNTIME_DIR } else { Join-Path (Join-Path (Join-Path $HOME ".t3-reins") "runtime") "node" }
+$NodeVersion = "v22.16.0"
 
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-  throw "Missing required tool 'git'. Please install Git for Windows first."
-}
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  throw "Missing required tool 'node'. Please install Node.js >= 22.16.0 first."
-}
-
-$nodeVer = (& node -p "process.versions.node").Trim()
-$parts = $nodeVer.Split(".")
-$major = [int]$parts[0]
-$minor = [int]$parts[1]
-if ($major -lt 22 -or ($major -eq 22 -and $minor -lt 16)) {
-  throw "Node.js >= 22.16.0 is required (found v$nodeVer)."
-}
-
-function Invoke-Pnpm {
-  param([string[]]$PnpmArgs)
-  if (Get-Command pnpm -ErrorAction SilentlyContinue) {
-    & pnpm @PnpmArgs
-  } elseif (Get-Command corepack -ErrorAction SilentlyContinue) {
-    & corepack pnpm @PnpmArgs
-  } else {
-    & npx --yes pnpm@10 @PnpmArgs
-  }
-  if ($LASTEXITCODE -ne 0) {
-    throw "pnpm failed with exit code $LASTEXITCODE"
+function Test-NodeMeetsMin {
+  param([string]$ExePath)
+  if (-not $ExePath -or -not (Test-Path -LiteralPath $ExePath)) { return $false }
+  try {
+    $ver = (& $ExePath -p "process.versions.node" 2>$null).Trim()
+    if (-not $ver) { return $false }
+    $parts = $ver.Split(".")
+    $major = [int]$parts[0]
+    $minor = [int]$parts[1]
+    return ($major -gt 22 -or ($major -eq 22 -and $minor -ge 16))
+  } catch {
+    return $false
   }
 }
 
-if (Test-Path -LiteralPath (Join-Path $InstallDir ".git")) {
-  Write-Host "Updating T3 Reins in $InstallDir..."
-  & git -C $InstallDir fetch origin $Branch
-  & git -C $InstallDir checkout $Branch
-  & git -C $InstallDir pull --ff-only origin $Branch
-} else {
-  Write-Host "Cloning T3 Reins into $InstallDir..."
-  & git clone --branch $Branch --depth 1 $RepoUrl $InstallDir
+function Resolve-OrInstallNode {
+  $sysCmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($sysCmd -and (Test-NodeMeetsMin $sysCmd.Source)) {
+    return $sysCmd.Source
+  }
+  $portableExe = Join-Path $RuntimeDir "node.exe"
+  if (Test-NodeMeetsMin $portableExe) {
+    return $portableExe
+  }
+
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+  $nodeZipUrl = "https://nodejs.org/dist/$NodeVersion/node-$NodeVersion-win-$arch.zip"
+  $tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) ("t3-reins-node-" + [System.Guid]::NewGuid().ToString("N") + ".zip")
+  $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("t3-reins-node-" + [System.Guid]::NewGuid().ToString("N"))
+
+  Write-Host "Bootstrapping portable Node.js $NodeVersion (win-$arch) -> $RuntimeDir..."
+  try {
+    Invoke-WebRequest -Uri $nodeZipUrl -OutFile $tmpZip -UseBasicParsing
+    Expand-Archive -LiteralPath $tmpZip -DestinationPath $tmpDir -Force
+    $inner = Get-ChildItem -LiteralPath $tmpDir -Directory | Select-Object -First 1
+    if (-not $inner) { throw "Unexpected Node.js zip layout." }
+    if (Test-Path -LiteralPath $RuntimeDir) { Remove-Item -LiteralPath $RuntimeDir -Recurse -Force }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $RuntimeDir) -Force | Out-Null
+    Move-Item -LiteralPath $inner.FullName -Destination $RuntimeDir -Force
+  } finally {
+    if (Test-Path -LiteralPath $tmpZip) { Remove-Item -LiteralPath $tmpZip -Force }
+    if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force }
+  }
+
+  if (-not (Test-NodeMeetsMin $portableExe)) {
+    throw "Downloaded Node.js runtime failed verification at $portableExe"
+  }
+  return $portableExe
 }
 
-Push-Location $InstallDir
+$NodeExe = Resolve-OrInstallNode
+$TmpZip = Join-Path ([System.IO.Path]::GetTempPath()) ("t3-reins-rel-" + [System.Guid]::NewGuid().ToString("N") + ".zip")
+$TmpExtract = Join-Path ([System.IO.Path]::GetTempPath()) ("t3-reins-rel-" + [System.Guid]::NewGuid().ToString("N"))
+
 try {
-  Invoke-Pnpm @("install")
-  Invoke-Pnpm @("run", "build")
-  & node --experimental-strip-types ./bin/t3-reins.mjs service install
+  Write-Host "Downloading prebuilt T3 Reins release from $ReleaseUrl..."
+  Invoke-WebRequest -Uri $ReleaseUrl -OutFile $TmpZip -UseBasicParsing
+  Expand-Archive -LiteralPath $TmpZip -DestinationPath $TmpExtract -Force
+
+  $SourceRoot = Join-Path $TmpExtract "t3-reins"
+  if (-not (Test-Path -LiteralPath $SourceRoot)) {
+    $SourceRoot = $TmpExtract
+  }
+
+  if (-not (Test-Path -LiteralPath $InstallDir)) {
+    New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+  }
+  foreach ($sub in @("bin", "dist")) {
+    $oldSub = Join-Path $InstallDir $sub
+    if (Test-Path -LiteralPath $oldSub) { Remove-Item -LiteralPath $oldSub -Recurse -Force }
+  }
+  Copy-Item -Path (Join-Path $SourceRoot "*") -Destination $InstallDir -Recurse -Force
+} finally {
+  if (Test-Path -LiteralPath $TmpZip) { Remove-Item -LiteralPath $TmpZip -Force }
+  if (Test-Path -LiteralPath $TmpExtract) { Remove-Item -LiteralPath $TmpExtract -Recurse -Force }
+}
+
+if ($env:T3_REINS_SKIP_SERVICE -ne "1") {
+  $BinEntry = Join-Path (Join-Path $InstallDir "bin") "t3-reins.mjs"
+  & $NodeExe --no-warnings $BinEntry service install
   if ($LASTEXITCODE -ne 0) {
     throw "service install failed with exit code $LASTEXITCODE"
   }
-} finally {
-  Pop-Location
-}
 
-$LocalBin = Join-Path (Join-Path $HOME ".local") "bin"
-$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if (-not $UserPath) { $UserPath = "" }
-$Entries = $UserPath.Split(";", [System.StringSplitOptions]::RemoveEmptyEntries)
-if (-not ($Entries -contains $LocalBin)) {
-  $NextPath = (($Entries + $LocalBin) -join ";")
-  [Environment]::SetEnvironmentVariable("Path", $NextPath, "User")
-  $env:PATH = "$LocalBin;$env:PATH"
-  Write-Host "Added $LocalBin to User PATH."
+  $LocalBin = Join-Path (Join-Path $HOME ".local") "bin"
+  $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (-not $UserPath) { $UserPath = "" }
+  $Entries = $UserPath.Split(";", [System.StringSplitOptions]::RemoveEmptyEntries)
+  if (-not ($Entries -contains $LocalBin)) {
+    $NextPath = (($Entries + $LocalBin) -join ";")
+    [Environment]::SetEnvironmentVariable("Path", $NextPath, "User")
+    $env:PATH = "$LocalBin;$env:PATH"
+    Write-Host "Added $LocalBin to User PATH."
+  }
 }
 
 Write-Host ""
-Write-Host "T3 Reins installed!"
+Write-Host "T3 Reins installed cleanly -> $InstallDir"
 Write-Host "  Web Console:  http://127.0.0.1:18789/reins"
 Write-Host "  Terminal TUI: t3-reins tui"

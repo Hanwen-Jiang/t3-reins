@@ -126,7 +126,22 @@ describe("DaemonServiceManager & unit builders", () => {
       "C:\\Users\\demo\\.t3-reins-app\\bin\\t3-reins.mjs",
     );
     expect(cmd).toContain("@echo off");
-    expect(cmd).toContain("--experimental-strip-types");
+    expect(cmd).toContain("--no-warnings");
     expect(cmd).toContain("%*");
+
+    const bundledSystemd = buildSystemdUnit({
+      nodePath: "/usr/bin/node",
+      cliPath: "/opt/t3-reins/dist/cli.mjs",
+      workingDirectory: "/opt/t3-reins",
+      port: 18789,
+      host: "127.0.0.1",
+      dataDir: "/home/u/.t3-reins",
+      logOutPath: "/home/u/.t3-reins/logs/stdout.log",
+      logErrPath: "/home/u/.t3-reins/logs/stderr.log",
+      homeDir: "/home/u",
+      pathEnv: "/usr/bin:/bin",
+    });
+    expect(bundledSystemd).not.toContain("--experimental-strip-types");
+    expect(bundledSystemd).toContain("/opt/t3-reins/dist/cli.mjs start --no-open");
   });
 });

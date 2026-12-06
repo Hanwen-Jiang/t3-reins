@@ -47,7 +47,7 @@ Feishu / Lark · Telegram · Slack · CI/Alert Webhooks · Remote Web & Mobile
 
 ## One-Line Install (macOS / Linux / Windows)
 
-Make sure **Node.js >= 22.16** and **Git** are installed:
+**Zero prerequisites** — no Git, no pnpm, and no manual build needed (automatically downloads prebuilt release artifacts and bootstraps portable Node.js 22.16 if your system lacks Node >= 22.16):
 
 **macOS / Linux:**
 ```bash
@@ -59,15 +59,22 @@ curl -fsSL https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/
 irm https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/install.ps1 | iex
 ```
 
+**Or install globally via npm (Node.js >= 22.16, 0 runtime dependencies):**
+```bash
+npm install -g github:Hanwen-Jiang/t3-reins && t3-reins service install
+```
+
+Prebuilt `.tar.gz` and `.zip` bundles are also attached on [GitHub Releases](https://github.com/Hanwen-Jiang/t3-reins/releases).
+
 ---
 
 ## Quickstart (From Source)
 
-### 1. Install Dependencies & Build UI (Node.js >= 22.16)
+### 1. Install Dependencies & Build Bundle (Node.js >= 22.16)
 
 ```bash
 pnpm install
-pnpm run build:ui
+pnpm run build
 ```
 
 ### 2. Install Background Daemon & Global CLI
