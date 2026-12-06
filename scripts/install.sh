@@ -120,12 +120,15 @@ chmod +x "${INSTALL_DIR}/bin/t3-reins.mjs"
 if [ "${T3_REINS_SKIP_SERVICE:-0}" != "1" ]; then
   "$NODE_BIN" --no-warnings "${INSTALL_DIR}/bin/t3-reins.mjs" service install
   ensure_local_bin_in_profile
+  if [ "${T3_REINS_NO_OPEN:-0}" != "1" ]; then
+    "$NODE_BIN" --no-warnings "${INSTALL_DIR}/bin/t3-reins.mjs" open || true
+  fi
 fi
 
 echo ""
 echo "T3 Reins installed cleanly -> ${INSTALL_DIR}"
-echo "  Web Console:  http://127.0.0.1:18789/reins"
-echo "  Terminal TUI: t3-reins tui"
+echo "  Open Web UI:  t3-reins open   (http://127.0.0.1:18789/reins)"
+echo "  Open TUI:     t3-reins tui"
 if [ "${T3_REINS_SKIP_SERVICE:-0}" != "1" ]; then
   echo "  CLI Path:     $HOME/.local/bin/t3-reins"
 fi

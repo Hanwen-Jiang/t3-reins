@@ -99,9 +99,13 @@ if ($env:T3_REINS_SKIP_SERVICE -ne "1") {
     $env:PATH = "$LocalBin;$env:PATH"
     Write-Host "Added $LocalBin to User PATH."
   }
+
+  if ($env:T3_REINS_NO_OPEN -ne "1") {
+    try { Start-Process "http://127.0.0.1:18789/reins" } catch {}
+  }
 }
 
 Write-Host ""
 Write-Host "T3 Reins installed cleanly -> $InstallDir"
-Write-Host "  Web Console:  http://127.0.0.1:18789/reins"
-Write-Host "  Terminal TUI: t3-reins tui"
+Write-Host "  Open Web UI:  t3-reins open   (http://127.0.0.1:18789/reins)"
+Write-Host "  Open TUI:     t3-reins tui"

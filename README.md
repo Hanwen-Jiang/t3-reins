@@ -93,6 +93,7 @@ This links `~/.local/bin/t3-reins` (or `t3-reins.cmd` on Windows) and registers 
 Useful daemon & TUI commands:
 
 ```bash
+t3-reins open               # Open the Web Control Plane in your browser
 t3-reins tui                # Open interactive terminal TUI (EN / 中文, SSH-friendly)
 t3-reins tui --once         # Print one snapshot frame and exit
 t3-reins service status     # Inspect PID, ports & CLI path

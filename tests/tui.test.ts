@@ -236,5 +236,13 @@ describe("TUI rendering & snapshot CLI", () => {
     const zhRes = await runCliOnce(["tui", "--once", "--lang", "zh", "--port", String(port)]);
     expect(zhRes.code).toBe(0);
     expect(stripAnsi(zhRes.stdout)).toContain("后台常驻");
+
+    const openRes = await runCliOnce(["open", "--no-open", "--port", String(port)]);
+    expect(openRes.code).toBe(0);
+    expect(openRes.stdout).toContain(`http://127.0.0.1:${port}/reins`);
+
+    const bareRes = await runCliOnce(["--no-open", "--port", String(port)]);
+    expect(bareRes.code).toBe(0);
+    expect(bareRes.stdout).toContain(`http://127.0.0.1:${port}/reins`);
   });
 });

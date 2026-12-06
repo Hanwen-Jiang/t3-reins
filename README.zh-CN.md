@@ -90,9 +90,10 @@ pnpm run build
 - **Linux**：`~/.config/systemd/user/t3-reins.service`（`systemd --user`）
 - **Windows**：`T3ReinsAgent` 计划任务（`schtasks` + `~/.t3-reins/service/launch-hidden.vbs`）
 
-常用服务与终端 TUI 命令：
+常用服务与配置面板命令：
 
 ```bash
+t3-reins open               # 在浏览器一键打开 Web 配置界面 (http://127.0.0.1:18789/reins)
 t3-reins tui                # 打开交互式终端 TUI 控制台（支持 EN / 中文 与 SSH 远端操控）
 t3-reins tui --once         # 输出单帧 TUI 状态快照并退出
 t3-reins service status     # 查看常驻运行状态与 PID

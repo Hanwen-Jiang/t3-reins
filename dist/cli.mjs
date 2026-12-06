@@ -14518,8 +14518,10 @@ function printHelp() {
 T3 Reins \u2014 SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunnel + Access Key + Feishu/Webhook/Telegram/Slack)
 
 \u7528\u6CD5:
-  t3-reins [start] [\u9009\u9879]        \u542F\u52A8 SuperAgent \u63A7\u5236\u9762\u3001\u4EE3\u7406\u7F51\u5173\u4E0E\u591A\u6E20\u9053\u63A5\u5165\u5F15\u64CE (\u9ED8\u8BA4\u7AEF\u53E3 18789)
+  t3-reins                       \u667A\u80FD\u5165\u53E3\uFF1A\u540E\u53F0\u5DF2\u8FD0\u884C\u65F6\u76F4\u63A5\u6253\u5F00\u914D\u7F6E\u754C\u9762\uFF1B\u672A\u8FD0\u884C\u65F6\u542F\u52A8\u63A7\u5236\u9762
+  t3-reins open                  \u5728\u6D4F\u89C8\u5668\u6253\u5F00 Web \u914D\u7F6E\u9762\u677F (http://127.0.0.1:18789/reins)
   t3-reins tui [\u9009\u9879]            \u6253\u5F00\u4EA4\u4E92\u5F0F\u7EC8\u7AEF TUI \u63A7\u5236\u53F0 (SSH / \u65E0\u6D4F\u89C8\u5668\u73AF\u5883\u9002\u7528\uFF0C\u652F\u6301 --once / --lang)
+  t3-reins start [\u9009\u9879]          \u524D\u53F0\u542F\u52A8 SuperAgent \u63A7\u5236\u9762\u3001\u4EE3\u7406\u7F51\u5173\u4E0E\u591A\u6E20\u9053\u63A5\u5165\u5F15\u64CE (\u9ED8\u8BA4\u7AEF\u53E3 18789)
   t3-reins service install       \u5B89\u88C5\u7CFB\u7EDF\u7EA7\u5E38\u9A7B\u540E\u53F0\u670D\u52A1 (launchd/systemd/schtasks) \u5E76\u5B89\u88C5\u5168\u5C40 CLI
   t3-reins service status        \u67E5\u770B\u540E\u53F0\u5E38\u9A7B\u670D\u52A1\u8FD0\u884C\u72B6\u6001\u4E0E\u5168\u5C40\u547D\u4EE4\u8DEF\u5F84
   t3-reins service restart       \u91CD\u542F\u540E\u53F0\u5E38\u9A7B\u670D\u52A1
@@ -14548,6 +14550,84 @@ T3 Reins \u2014 SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tu
   --no-open                 \u542F\u52A8\u65F6\u4E0D\u81EA\u52A8\u6253\u5F00\u6D4F\u89C8\u5668
 `);
 }
+function isGraphicalSession() {
+  if (process.env.T3_REINS_NO_OPEN === "1") return false;
+  if (process.env.SSH_CONNECTION || process.env.SSH_TTY) return false;
+  if (process.platform === "darwin" || process.platform === "win32") return true;
+  if (process.platform === "linux") {
+    return Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+  }
+  return false;
+}
+async function probeRunningReins(origin) {
+  try {
+    const res = await fetch(`${origin}/api/reins/status`, {
+      signal: AbortSignal.timeout(800)
+    });
+    if (!res.ok) return { ok: false, publicUrl: null };
+    const data = await res.json();
+    const pub = typeof data?.tunnel?.publicUrl === "string" ? data.tunnel.publicUrl : null;
+    return { ok: true, publicUrl: pub };
+  } catch {
+    return { ok: false, publicUrl: null };
+  }
+}
+async function launchTuiMode(opts) {
+  const targetPort = opts.port || 18789;
+  await runTui({
+    host: opts.host,
+    port: targetPort,
+    once: opts.once,
+    lang: opts.lang,
+    startEmbedded: async () => {
+      const dbPath = NodePath9.join(opts.dataDir, "state.sqlite");
+      const store = new ReinsStore(dbPath, opts.dataDir);
+      const t3Client = new T3RpcClient({
+        store,
+        explicitOrigin: opts.t3Origin,
+        t3HomeDir: opts.t3Home
+      });
+      const tunnel = new CloudflareTunnelManager({
+        store,
+        dataDir: opts.dataDir,
+        localPort: targetPort
+      });
+      const accessKey = new AccessKeyService(store);
+      const entries = new EntryService(store, t3Client);
+      const daemon = new DaemonServiceManager({
+        projectRoot: PROJECT_ROOT,
+        dataDir: opts.dataDir,
+        defaultPort: targetPort,
+        defaultHost: opts.host
+      });
+      const proxy = new ReinsProxyServer({
+        host: opts.host,
+        port: opts.port,
+        t3Client,
+        tunnel,
+        accessKey,
+        entries,
+        daemon
+      });
+      const actualPort = await proxy.listen();
+      await t3Client.start();
+      await entries.start();
+      await tunnel.autoStartIfConfigured();
+      return {
+        origin: `http://${opts.host}:${actualPort}`,
+        stop: async () => {
+          await tunnel.stop().catch(() => {
+          });
+          entries.stop();
+          t3Client.stop();
+          await proxy.close().catch(() => {
+          });
+          store.close();
+        }
+      };
+    }
+  });
+}
 function tryOpenBrowser(url) {
   if (process.platform === "darwin") {
     NodeChildProcess4.spawn("open", [url], { stdio: "ignore", detached: true }).unref();
@@ -14562,67 +14642,65 @@ function tryOpenBrowser(url) {
 }
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
-  const [cmd = "start", subCmd, ...rest] = opts.positionals;
+  const rawCmd = opts.positionals[0];
+  const isBare = !rawCmd;
+  const cmd = rawCmd ?? "start";
+  const subCmd = opts.positionals[1];
+  const rest = opts.positionals.slice(2);
   if (cmd === "--help" || cmd === "-h" || cmd === "help") {
     printHelp();
     return;
   }
   if (cmd === "tui" || cmd === "ui") {
-    const targetPort = opts.port || 18789;
-    await runTui({
-      host: opts.host,
-      port: targetPort,
-      once: opts.once,
-      lang: opts.lang,
-      startEmbedded: async () => {
-        const dbPath2 = NodePath9.join(opts.dataDir, "state.sqlite");
-        const store2 = new ReinsStore(dbPath2, opts.dataDir);
-        const t3Client2 = new T3RpcClient({
-          store: store2,
-          explicitOrigin: opts.t3Origin,
-          t3HomeDir: opts.t3Home
-        });
-        const tunnel2 = new CloudflareTunnelManager({
-          store: store2,
-          dataDir: opts.dataDir,
-          localPort: targetPort
-        });
-        const accessKey2 = new AccessKeyService(store2);
-        const entries2 = new EntryService(store2, t3Client2);
-        const daemon2 = new DaemonServiceManager({
-          projectRoot: PROJECT_ROOT,
-          dataDir: opts.dataDir,
-          defaultPort: targetPort,
-          defaultHost: opts.host
-        });
-        const proxy2 = new ReinsProxyServer({
-          host: opts.host,
-          port: opts.port,
-          t3Client: t3Client2,
-          tunnel: tunnel2,
-          accessKey: accessKey2,
-          entries: entries2,
-          daemon: daemon2
-        });
-        const actualPort2 = await proxy2.listen();
-        await t3Client2.start();
-        await entries2.start();
-        await tunnel2.autoStartIfConfigured();
-        return {
-          origin: `http://${opts.host}:${actualPort2}`,
-          stop: async () => {
-            await tunnel2.stop().catch(() => {
-            });
-            entries2.stop();
-            t3Client2.stop();
-            await proxy2.close().catch(() => {
-            });
-            store2.close();
-          }
-        };
-      }
-    });
+    await launchTuiMode(opts);
     return;
+  }
+  if (cmd === "open" || cmd === "web" || cmd === "panel" || cmd === "config") {
+    const targetPort = opts.port || 18789;
+    const origin = `http://${opts.host}:${targetPort}`;
+    const controlUrl2 = `${origin}/reins`;
+    const probe = await probeRunningReins(origin);
+    if (!probe.ok) {
+      console.error(`\u5C1A\u672A\u68C0\u6D4B\u5230\u8FD0\u884C\u4E2D\u7684 T3 Reins \u670D\u52A1 (${origin})\u3002`);
+      console.error("\u53EF\u8FD0\u884C `t3-reins service install` \u5B89\u88C5\u540E\u53F0\u5E38\u9A7B\uFF0C\u6216\u8FD0\u884C `t3-reins start` / `t3-reins tui`\u3002");
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`Web \u914D\u7F6E\u9762\u677F: ${controlUrl2}`);
+    if (probe.publicUrl) {
+      console.log(`\u516C\u7F51\u8FDC\u7A0B\u5165\u53E3: ${probe.publicUrl}/reins`);
+    }
+    console.log("\u7EC8\u7AEF\u914D\u7F6E\u9762\u677F: t3-reins tui");
+    if (!opts.noOpen) {
+      if (isGraphicalSession()) {
+        tryOpenBrowser(controlUrl2);
+      } else if (process.stdin.isTTY && process.stdout.isTTY) {
+        await launchTuiMode(opts);
+      }
+    }
+    return;
+  }
+  if (cmd === "start") {
+    const targetPort = opts.port || 18789;
+    const origin = `http://${opts.host}:${targetPort}`;
+    const controlUrl2 = `${origin}/reins`;
+    const probe = await probeRunningReins(origin);
+    if (probe.ok) {
+      if (isBare && !opts.noOpen && !isGraphicalSession() && process.stdin.isTTY && process.stdout.isTTY) {
+        await launchTuiMode(opts);
+        return;
+      }
+      console.log("T3 Reins \u5DF2\u5728\u540E\u53F0\u8FD0\u884C\uFF1A");
+      console.log(`  Web \u914D\u7F6E\u9762\u677F: ${controlUrl2}`);
+      if (probe.publicUrl) {
+        console.log(`  \u516C\u7F51\u8FDC\u7A0B\u5165\u53E3: ${probe.publicUrl}/reins`);
+      }
+      console.log("  \u7EC8\u7AEF\u914D\u7F6E\u9762\u677F: t3-reins tui");
+      if (!opts.noOpen && isGraphicalSession()) {
+        tryOpenBrowser(controlUrl2);
+      }
+      return;
+    }
   }
   const dbPath = NodePath9.join(opts.dataDir, "state.sqlite");
   const store = new ReinsStore(dbPath, opts.dataDir);
