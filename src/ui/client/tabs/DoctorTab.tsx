@@ -4,11 +4,13 @@ import { Button } from "@/components/ui/button-clean";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-clean";
 import { CodeBlock } from "@/components/ui/code-block-clean";
 import { AlertDialog } from "@/components/ui/dialog-clean";
-import { toast } from "../components/ToastHost";
 import { apiJson } from "../api";
+import { toast } from "../components/ToastHost";
+import { UI_TEXT, type Locale } from "../i18n";
 import type { EntryItem, ReinsStatusResponse } from "../types";
 
 export interface DoctorTabProps {
+  readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
   readonly entries: EntryItem[];
   readonly onReload: () => Promise<void>;
@@ -21,9 +23,13 @@ interface LogsResponse {
   readonly stderr: string;
 }
 
-export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
+export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps) {
+  const td = UI_TEXT[locale].doctor;
+  const cancelLabel = UI_TEXT[locale].connect.cancel;
   const svc = status?.service;
-  const [logsText, setLogsText] = useState("点击「刷新日志」加载后台输出...");
+
+  const [logsText, setLogsText] = useState<string>(td.logsInit);
+  const [hasLoadedLogs, setHasLoadedLogs] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -33,9 +39,10 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
       setLogsText(
         `=== stdout (${logs.logOutPath}) ===\n${logs.stdout || "(empty)"}\n\n=== stderr (${logs.logErrPath}) ===\n${logs.stderr || "(empty)"}`,
       );
-      if (notify) toast.success("运行日志已刷新");
+      setHasLoadedLogs(true);
+      if (notify) toast.success(td.logsUpdated);
     } catch (err) {
-      if (notify) toast.error("读取日志失败", { description: err instanceof Error ? err.message : String(err) });
+      if (notify) toast.error("Failed", { description: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -43,14 +50,18 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
     void loadLogs(false);
   }, []);
 
+  useEffect(() => {
+    if (!hasLoadedLogs) setLogsText(td.logsInit);
+  }, [locale, hasLoadedLogs, td.logsInit]);
+
   async function installService() {
     setBusy(true);
     try {
       await apiJson("/api/reins/service/install", { method: "POST", body: "{}" });
-      toast.success("已注册开机常驻服务");
+      toast.success(td.installToast);
       setTimeout(() => void onReload(), 900);
     } catch (err) {
-      toast.error("安装失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error("Failed", { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
     }
@@ -60,10 +71,10 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
     setBusy(true);
     try {
       await apiJson("/api/reins/service/restart", { method: "POST", body: "{}" });
-      toast.success("正在重启后台服务");
+      toast.success(td.restartToast);
       setTimeout(() => void onReload(), 1200);
     } catch (err) {
-      toast.error("重启失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error("Failed", { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
     }
@@ -71,7 +82,7 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
 
   async function uninstallService() {
     await apiJson("/api/reins/service/uninstall", { method: "POST", body: "{}" });
-    toast("已停止并卸载常驻服务");
+    toast(td.uninstallToast);
     setTimeout(() => void onReload(), 800);
   }
 
@@ -81,34 +92,38 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
     <div className="reins-stack">
       <Card>
         <CardHeader
-          title="组件健康诊断"
+          title={td.healthTitle}
           titleAs="h2"
-          description="实时检查代理网关、T3 Code 连接、公网隧道、密钥锁与接入点。"
+          description={td.healthDesc}
           action={
-            <Button variant="secondary" size="sm" onClick={() => void onReload().then(() => toast.success("诊断已刷新"))}>
-              重新检测
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void onReload().then(() => toast.success(td.recheckToast))}
+            >
+              {td.recheck}
             </Button>
           }
         />
         <CardContent>
           <div className="reins-kv-grid">
             <div className="reins-kv-box">
-              <span className="reins-kv-label">本地网关地址</span>
+              <span className="reins-kv-label">{td.proxyLabel}</span>
               <span className="reins-kv-val">{status?.proxyOrigin || "—"}</span>
               <Badge tone="success" dot style={{ alignSelf: "flex-start" }}>
-                在线监听
+                {td.proxyOnline}
               </Badge>
             </div>
             <div className="reins-kv-box">
-              <span className="reins-kv-label">官方 T3 Code RPC</span>
-              <span className="reins-kv-val">{status?.t3.effectiveOrigin || "未发现"}</span>
+              <span className="reins-kv-label">{td.rpcLabel}</span>
+              <span className="reins-kv-val">{status?.t3.effectiveOrigin || td.rpcMissing}</span>
               <Badge tone={status?.t3.connected ? "success" : "warning"} dot style={{ alignSelf: "flex-start" }}>
-                {status?.t3.connected ? "已连接" : "未连接"}
+                {status?.t3.connected ? td.rpcConnected : td.rpcDisconnected}
               </Badge>
             </div>
             <div className="reins-kv-box">
-              <span className="reins-kv-label">Cloudflare 隧道</span>
-              <span className="reins-kv-val">{status?.tunnel.publicUrl || "仅本地访问"}</span>
+              <span className="reins-kv-label">{td.tunnelLabel}</span>
+              <span className="reins-kv-val">{status?.tunnel.publicUrl || td.tunnelLocalOnly}</span>
               <Badge
                 tone={status?.tunnel.status === "running" ? "success" : "neutral"}
                 dot
@@ -118,12 +133,13 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
               </Badge>
             </div>
             <div className="reins-kv-box">
-              <span className="reins-kv-label">远程密钥锁 &amp; 接入点</span>
+              <span className="reins-kv-label">{td.akEntriesLabel}</span>
               <span className="reins-kv-val">
-                在线接入点 {activeEntries} / {entries.length}
+                {td.onlinePrefix}
+                {activeEntries} / {entries.length}
               </span>
               <Badge tone={status?.accessKey.enabled ? "success" : "warning"} dot style={{ alignSelf: "flex-start" }}>
-                {status?.accessKey.enabled ? "Access Key 已开启" : "Access Key 未开启"}
+                {status?.accessKey.enabled ? td.akOn : td.akOff}
               </Badge>
             </div>
           </div>
@@ -132,12 +148,16 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
 
       <Card>
         <CardHeader
-          title="系统常驻守护服务"
+          title={td.daemonTitle}
           titleAs="h2"
-          description="注册为 macOS launchd / Linux systemd 用户服务，开机自启、崩溃自动拉起。"
+          description={td.daemonDesc}
           action={
-            <Badge tone={svc?.running ? "success" : svc?.installed ? "warning" : "neutral"} live={Boolean(svc?.running)} dot={!svc?.running}>
-              {svc?.running ? "运行中" : svc?.installed ? "已安装未运行" : "未安装"}
+            <Badge
+              tone={svc?.running ? "success" : svc?.installed ? "warning" : "neutral"}
+              live={Boolean(svc?.running)}
+              dot={!svc?.running}
+            >
+              {svc?.running ? td.svcRunning : svc?.installed ? td.svcInstalled : td.svcUninstalled}
             </Badge>
           }
         />
@@ -145,16 +165,16 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
           <div className="reins-stack">
             <div className="reins-kv-grid">
               <div className="reins-kv-box">
-                <span className="reins-kv-label">服务管理器</span>
+                <span className="reins-kv-label">{td.svcManager}</span>
                 <span className="reins-kv-val">{svc?.manager || "—"}</span>
               </div>
               <div className="reins-kv-box">
-                <span className="reins-kv-label">进程 PID</span>
+                <span className="reins-kv-label">{td.svcPid}</span>
                 <span className="reins-kv-val">{svc?.pid ?? "—"}</span>
               </div>
               <div className="reins-kv-box">
-                <span className="reins-kv-label">全局 CLI</span>
-                <span className="reins-kv-val">{svc?.cliInstalled ? svc.cliPath : "未链接"}</span>
+                <span className="reins-kv-label">{td.svcCli}</span>
+                <span className="reins-kv-val">{svc?.cliInstalled ? svc.cliPath : td.svcCliMissing}</span>
               </div>
             </div>
             <CodeBlock
@@ -162,32 +182,32 @@ export function DoctorTab({ status, entries, onReload }: DoctorTabProps) {
               filename="daemon-logs"
               maxHeight={260}
               code={logsText}
-              onCopy={() => toast.success("日志已复制")}
+              onCopy={() => toast.success(td.logsCopied)}
             />
           </div>
         </CardContent>
         <CardFooter>
           <Button size="sm" loading={busy} onClick={() => void installService()}>
-            安装并启用开机常驻
+            {td.installBtn}
           </Button>
           <Button variant="secondary" size="sm" loading={busy} onClick={() => void restartService()}>
-            重启服务
+            {td.restartBtn}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => void loadLogs(true)}>
-            刷新日志
+            {td.logsBtn}
           </Button>
           <AlertDialog
             open={uninstallOpen}
             onOpenChange={setUninstallOpen}
             trigger={
               <Button variant="destructive" size="sm" style={{ marginInlineStart: "auto" }}>
-                卸载服务
+                {td.uninstallBtn}
               </Button>
             }
-            title="停止并卸载后台常驻服务？"
-            description="卸载后 T3 Reins 将不会在开机时自动运行。"
-            confirmLabel="确认卸载"
-            cancelLabel="取消"
+            title={td.uninstallTitle}
+            description={td.uninstallDesc}
+            confirmLabel={td.uninstallConfirm}
+            cancelLabel={cancelLabel}
             onConfirm={uninstallService}
           />
         </CardFooter>

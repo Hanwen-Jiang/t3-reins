@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button-clean";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-clean";
 import { SegmentedControl } from "@/components/ui/segmented-control-clean";
 import { TextField } from "@/components/ui/text-field-clean";
-import { Toaster, toast } from "./components/ToastHost";
 import { apiJson, applyThemeMode, initThemeMode } from "./api";
+import { Toaster, toast } from "./components/ToastHost";
+import { UI_TEXT, applyLocale, initLocale, type Locale } from "./i18n";
 
 declare global {
   interface Window {
@@ -25,19 +26,27 @@ function LoginApp() {
     accessKeyEnabled: true,
   };
   const [theme, setTheme] = useState<"light" | "dark">(() => initThemeMode());
+  const [locale, setLocale] = useState<Locale>(() => initLocale());
   const [keyInput, setKeyInput] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
+
+  const t = UI_TEXT[locale];
+  const tl = t.login;
 
   useEffect(() => {
     applyThemeMode(theme);
   }, [theme]);
 
+  useEffect(() => {
+    applyLocale(locale);
+  }, [locale]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const key = keyInput.trim();
     if (!key) {
-      setError("请输入 Access Key");
+      setError(tl.emptyErr);
       return;
     }
     setError(undefined);
@@ -47,12 +56,12 @@ function LoginApp() {
         method: "POST",
         body: JSON.stringify({ key }),
       });
-      toast.success("验证通过，正在进入 T3 Code");
+      toast.success(tl.okToast);
       window.location.assign(boot.nextPath || "/");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "密钥无效";
+      const msg = err instanceof Error ? err.message : tl.invalidErr;
       setError(msg);
-      toast.error("验证失败", { description: msg });
+      toast.error(tl.failToast, { description: msg });
       setLoading(false);
     }
   }
@@ -62,34 +71,46 @@ function LoginApp() {
       <div className="reins-login-wrap">
         <Card>
           <CardHeader
-            title="解锁远程访问"
+            title={tl.title}
             titleAs="h2"
-            description="输入本机 T3 Reins 设置的 Access Key 即可进入 T3 Code。"
+            description={tl.desc}
             icon={<span className="reins-brand-mark">T3</span>}
             action={
-              <SegmentedControl
-                aria-label="界面主题"
-                size="sm"
-                value={theme}
-                onChange={(v) => setTheme(v as "light" | "dark")}
-                options={[
-                  { value: "light", label: "浅色" },
-                  { value: "dark", label: "深色" },
-                ]}
-              />
+              <div className="reins-row">
+                <SegmentedControl
+                  aria-label="Language"
+                  size="sm"
+                  value={locale}
+                  onChange={(v) => setLocale(v as Locale)}
+                  options={[
+                    { value: "en", label: "EN" },
+                    { value: "zh", label: "中文" },
+                  ]}
+                />
+                <SegmentedControl
+                  aria-label="Theme"
+                  size="sm"
+                  value={theme}
+                  onChange={(v) => setTheme(v as "light" | "dark")}
+                  options={[
+                    { value: "light", label: t.light },
+                    { value: "dark", label: t.dark },
+                  ]}
+                />
+              </div>
             }
           >
             <div className="reins-row">
               <Badge tone="info" dot>
-                T3 Reins Remote Gate
+                {tl.gateBadge}
               </Badge>
-              {!boot.accessKeyEnabled && <Badge tone="warning">密钥尚未启用</Badge>}
+              {!boot.accessKeyEnabled && <Badge tone="warning">{tl.disabledBadge}</Badge>}
             </div>
           </CardHeader>
           <CardContent>
             <form id="login-form" onSubmit={(e) => void onSubmit(e)} className="reins-stack">
               <TextField
-                label="Access Key"
+                label={tl.label}
                 type="password"
                 value={keyInput}
                 onChange={(e) => {
@@ -103,14 +124,14 @@ function LoginApp() {
                 autoFocus
               />
               <Button type="submit" loading={loading}>
-                验证并进入 T3 Code
+                {tl.submit}
               </Button>
             </form>
           </CardContent>
           <CardFooter>
-            <span>原生代理网关 · 免改端安全鉴权</span>
+            <span>{tl.footLeft}</span>
             <a href="/reins" style={{ marginInlineStart: "auto", color: "var(--aui-primary)" }}>
-              控制面板 →
+              {tl.footLink}
             </a>
           </CardFooter>
         </Card>

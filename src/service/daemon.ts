@@ -128,7 +128,7 @@ ${programArgs}
 export function buildSystemdUnit(options: DaemonUnitBuildOptions): string {
   const execStart = buildProgramArgs(options).map(systemdQuote).join(" ");
   return `[Unit]
-Description=T3 Reins Sidecar (Zero-Modification T3 Code Companion)
+Description=T3 Reins SuperAgent Control Plane & Gateway
 After=network-online.target
 
 [Service]

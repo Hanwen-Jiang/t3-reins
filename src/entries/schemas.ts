@@ -175,6 +175,113 @@ export function getEntrySchema(kind: EntryKind): EntrySchema | undefined {
   return ENTRY_SCHEMAS.find((item) => item.name === kind);
 }
 
+const EN_SCHEMA_TEXT: Record<
+  string,
+  {
+    label: string;
+    description: string;
+    fields: Record<string, { label: string; placeholder?: string; help?: string; default?: string }>;
+  }
+> = {
+  feishu: {
+    label: "Feishu / Lark Bot",
+    description:
+      "Connect via WebSocket persistent connection (zero public IP needed) or Webhook callbacks, with Card 2.0 streaming, HITL approvals, project rooms, and cross-harness Auto-Review.",
+    fields: {
+      channel_mode: {
+        label: "Channel Mode",
+        help: "WebSocket persistent connection is recommended (no public IP needed); Webhook callback path is /api/hooks/feishu/:id.",
+      },
+      app_id: {
+        label: "App ID",
+        placeholder: "cli_xxxxxxxxxx",
+        help: "App ID from Feishu/Lark Open Platform -> Credentials & Basic Info.",
+      },
+      app_secret: {
+        label: "App Secret",
+        help: "Stored redacted locally and never returned in plaintext.",
+      },
+      verification_token: {
+        label: "Verification Token",
+        help: "Only used to verify signatures in Webhook callback mode.",
+      },
+      allowed_chats: {
+        label: "Allowed Chat IDs (Optional)",
+        placeholder: "oc_xxx,oc_yyy (leave empty for DMs, @mentions & project rooms)",
+        help: "Comma-separated Feishu chat_id allowlist.",
+      },
+      living_doc_token: {
+        label: "Living Report Doc Token (Optional)",
+        placeholder: "doxcn...",
+        help: "Append task summaries automatically to a Feishu Docx after completion.",
+      },
+      runs_per_hour: { label: "Max Runs Per Hour" },
+    },
+  },
+  webhook: {
+    label: "Generic Webhook (CI / Alerts)",
+    description:
+      "Trigger autonomous T3 Code triage and fixes via Bearer-authenticated HTTPS Webhooks from GitHub Actions, CI/CD, Sentry, or custom scripts.",
+    fields: {
+      instruction_template: {
+        label: "Instruction Template",
+        default: "Analyze the incoming webhook payload, identify the root cause, and propose minimal remediation steps.",
+        help: "Supports {{event}}, {{title}}, and {{source}} placeholders; raw payloads are isolated inside <EXTERNAL_MATERIALS>.",
+      },
+      callback_url: {
+        label: "Callback URL (Optional)",
+        placeholder: "https://hooks.example.com/...",
+        help: "External URL notified when a triggered run starts or completes.",
+      },
+      autonomy: { label: "Autonomy Level" },
+      runs_per_hour: { label: "Max Runs Per Hour" },
+    },
+  },
+  telegram: {
+    label: "Telegram Bot (Extension Slot)",
+    description: "Telegram Bot Webhook trigger extension slot.",
+    fields: {
+      bot_token: { label: "Bot Token" },
+      allowed_chat_ids: { label: "Allowed Chat IDs", placeholder: "123456789" },
+      runs_per_hour: { label: "Max Runs Per Hour" },
+    },
+  },
+  slack: {
+    label: "Slack App (Extension Slot)",
+    description: "Slack Events API trigger extension slot.",
+    fields: {
+      bot_token: { label: "Bot Token" },
+      signing_secret: { label: "Signing Secret" },
+      allowed_channels: { label: "Allowed Channel IDs", placeholder: "C01234567" },
+      runs_per_hour: { label: "Max Runs Per Hour" },
+    },
+  },
+};
+
+export function listLocalizedSchemas(lang: "zh" | "en" = "zh"): ReadonlyArray<EntrySchema> {
+  if (lang !== "en") return ENTRY_SCHEMAS;
+  return ENTRY_SCHEMAS.map((schema) => {
+    const tr = EN_SCHEMA_TEXT[schema.name];
+    if (!tr) return schema;
+    return {
+      ...schema,
+      label: tr.label,
+      description: tr.description,
+      fields: schema.fields.map((field) => {
+        const fTr = tr.fields[field.name];
+        if (!fTr) return field;
+        return {
+          ...field,
+          label: fTr.label,
+          ...(fTr.placeholder !== undefined ? { placeholder: fTr.placeholder } : {}),
+          ...(fTr.help !== undefined ? { help: fTr.help } : {}),
+          ...(fTr.default !== undefined ? { default: fTr.default } : {}),
+        };
+      }),
+    };
+  });
+}
+
 export function applySchemaDefaults(
   kind: EntryKind,
   rawConfig: Record<string, unknown> | undefined,

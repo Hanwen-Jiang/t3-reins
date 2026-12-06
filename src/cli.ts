@@ -107,27 +107,27 @@ function parseCliArgs(argv: string[]): CliOptions {
 
 function printHelp(): void {
   console.log(`
-T3 Reins — 官方 T3 Code 无侵入伴侣 (Cloudflare Tunnel + Access Key + 飞书/Webhook)
+T3 Reins — SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunnel + Access Key + Feishu/Webhook/Telegram/Slack)
 
 用法:
-  t3-reins [start] [选项]        启动代理网关、/reins 控制面板与飞书引擎 (默认端口 18789)
+  t3-reins [start] [选项]        启动 SuperAgent 控制面、代理网关与多渠道接入引擎 (默认端口 18789)
   t3-reins service install       安装系统级常驻后台服务 (launchd/systemd) 并全局安装 CLI
   t3-reins service status        查看后台常驻服务运行状态与全局命令路径
   t3-reins service restart       重启后台常驻服务
   t3-reins service uninstall     停止并卸载后台常驻服务
   t3-reins service logs          查看常驻服务最近日志输出
-  t3-reins pair <url-or-token>   使用官方 T3 Code 配对链接完成绑定
+  t3-reins pair <url-or-token>   使用本地 T3 Code 配对链接完成绑定
   t3-reins tunnel status         查看 Cloudflare 隧道状态
   t3-reins tunnel prompt         打印 Cloudflare Tunnel 一键 AI 配置指令
   t3-reins entry schemas|list    查看接入点 Schema 或已配置的接入点
   t3-reins entry simulate <id> [text]  演练飞书路由与 Card 2.0 输出
   t3-reins migrate-antigravity   迁移 Antigravity 项目到 T3 Code 并归档对话历史
-  t3-reins doctor                检查官方 T3 Code 连接、cloudflared 与接入点健康度
+  t3-reins doctor                检查 T3 Code 连接、cloudflared 与接入点健康度
 
 选项:
   --port <port>             本地监听端口 (默认 18789，传 0 随机端口)
-  --t3-origin <url>         手动指定官方 T3 Code 地址 (默认读取 ~/.t3/userdata/server-runtime.json)
-  --t3-home <dir>           手动指定官方 T3 Code userdata 目录 (仅只读发现)
+  --t3-origin <url>         手动指定本地 T3 Code 地址 (默认读取 ~/.t3/userdata/server-runtime.json)
+  --t3-home <dir>           手动指定 T3 Code userdata 目录 (仅只读发现)
   --data-dir <dir>          T3 Reins 状态目录 (默认 ~/.t3-reins)
   --antigravity-dir <dir>   指定 Antigravity 数据目录 (默认 ~/.gemini/antigravity)
   --output <dir>            指定历史归档输出目录 (默认 ~/.t3-reins/antigravity-archive)
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
   if (cmd === "pair") {
     const rawInput = subCmd ?? "";
     if (!rawInput) {
-      console.error("错误: 请提供官方 T3 Code 的配对链接或 Token。");
+      console.error("错误: 请提供本地 T3 Code 的配对链接或 Token。");
       process.exitCode = 1;
       store.close();
       return;
@@ -273,7 +273,7 @@ async function main(): Promise<void> {
         if (!discovery.connected || !discovery.authenticated) {
           throw new Error(
             discovery.lastError ||
-              "无法连接或鉴权官方 T3 Code WS RPC，请确认 T3 Code 正在运行且已完成配对。",
+              "无法连接或鉴权 T3 Code WS RPC，请确认本地 T3 Code 正在运行且已完成配对。",
           );
         }
       }
@@ -348,11 +348,11 @@ async function main(): Promise<void> {
   const discovery = await t3Client.getDiscoveryStatus();
 
   console.log("");
-  console.log("🧭 T3 Reins 已启动 (官方 T3 Code 无侵入伴侣)");
+  console.log("🧭 T3 Reins SuperAgent 控制面已启动");
   console.log(`   控制面板: ${controlUrl}`);
   console.log(`   代理入口: http://${opts.host}:${actualPort}/`);
   console.log(
-    `   官方 T3 Code: ${
+    `   T3 Code:  ${
       discovery.effectiveOrigin
         ? `${discovery.effectiveOrigin} (${discovery.connected ? "已连接 WS RPC" : "等待配对"})`
         : "暂未检测到运行实例（可随时在控制面板绑定）"

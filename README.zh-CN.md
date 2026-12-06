@@ -1,0 +1,103 @@
+# T3 Reins
+
+[English](./README.md) | [简体中文](./README.zh-CN.md)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+**面向 T3 Code 的 SuperAgent 远程控制面与多渠道接入引擎。**
+
+T3 Reins 通过只读探测与标准 WebSocket RPC（`orchestrationProtocol=2`）连接本机运行的 **T3 Code**，将其扩展为支持多渠道调度、远程安全访问与自动化审查的 SuperAgent 运行时。你可以通过 **飞书 / Lark**、**CI/CD 与监控告警 Webhook**、**Telegram**、**Slack** 或远程浏览器/移动端来触发编程任务、HITL 交互审批、跨引擎 Code Review 与云文档输出，全程无需修改 T3 Code 源码，也无需公网 IP 或路由器端口转发。
+
+```text
+飞书 / Lark · Telegram · Slack · CI/告警 Webhook · 远程浏览器 & 移动端
+                                    │
+                                    ▼
+  ┌──────────────────────────────────────────────────────────────────────┐
+  │                 T3 Reins SuperAgent 控制面 (:18789)                  │
+  │  • Schema 驱动多渠道接入引擎与 Dry-Run 路由模拟器                     │
+  │  • 跨引擎自动审查 (Codex ⇄ Claude Code ⇄ Antigravity)                 │
+  │  • Cloudflare Quick / Named 隧道 + Access Key 密钥锁 + 移动端 DPoP 透传 │
+  │  • 中英文 / 浅深色可视化控制台 (/reins)                               │
+  └─────────────────────────────────┬────────────────────────────────────┘
+                                    │ 只读服务探测 + WS RPC
+                                    ▼
+                     本地 T3 Code Desktop / Server（零改动）
+```
+
+---
+
+## 核心能力
+
+- **Schema 驱动多渠道接入引擎 (`ENTRY_SCHEMAS`)**
+  - **飞书 / Lark 机器人**：支持飞书 WebSocket 长连接（零公网 IP 即可双向交互）与 Webhook 回调模式，内置 Card JSON 2.0 流式输出、HITL 审批按钮与多题表单、项目专属工作群、跨引擎自动 Code Review 及飞书云文档/电子表格导出。
+  - **通用 Webhook（CI / 告警自动化）**：为 GitHub Actions、Sentry 或定时脚本提供 Bearer 鉴权入口，自动将外部负载隔离在 `<EXTERNAL_MATERIALS>` 标签内，支持 `analyze | hitl | auto` 自治级别、请求去重与每小时频率限制。
+  - **Telegram Bot / Slack App 扩展槽位**：开箱即用的渠道 Schema，可将任意群聊或频道直接绑定到本地项目工作区与执行引擎。
+  - **内置检查器与模拟器**：可在 `/reins` 页面或命令行 (`t3-reins entry simulate`) 实时演练路由计划与 Card 2.0 结构。
+- **自托管远程网关与鉴权锁**
+  - **Cloudflare 隧道管理**：支持一键秒启临时 `*.trycloudflare.com`（Quick Tunnel）、绑定永久 Zero Trust 自定义域名（Named Tunnel），或对接已有的 Tailscale Funnel / Nginx / Caddy 反代。
+  - **Access Key 访问密钥锁**：使用 SHA-256 哈希与 HMAC 会话签名保护公网入口（`/reins/login`），本机 `127.0.0.1` 免密直连，同时完整保留原生移动端 DPoP 与 `wsTicket` 鉴权透传。
+- **中英文双语控制台 (`/reins`)**
+  - **EN / 中文 & 浅色 / 深色切换**：控制台界面、接入点 Schema、AI 配置指令与登录页支持无缝切换。
+  - **真实界面截图引导**：所有配对、隧道与渠道引导均采用精简的一句话提示搭配真实界面截图。
+- **系统级常驻守护服务**
+  - 支持注册 macOS `launchd` 与 Linux `systemd --user` 后台服务，开机自启、异常崩溃自动拉起，并自动安装 `~/.local/bin/t3-reins` 全局命令行。
+
+---
+
+## 三步快速开始
+
+### 1. 安装依赖并构建前端界面（Node.js >= 22.16）
+
+```bash
+pnpm install
+pnpm run build:ui
+```
+
+### 2. 安装后台常驻服务与全局 CLI
+
+确保本机已运行 **T3 Code** 后执行：
+
+```bash
+./bin/t3-reins.mjs service install
+```
+
+该命令会自动在 `~/.local/bin/t3-reins` 安装全局命令行，并注册后台守护服务（macOS 写入 `~/Library/LaunchAgents/io.t3reins.agent.plist`，Linux 写入 `~/.config/systemd/user/t3-reins.service`）。
+
+常用服务管理命令：
+
+```bash
+t3-reins service status     # 查看常驻运行状态与 PID
+t3-reins service restart    # 重启后台常驻服务
+t3-reins service logs       # 查看 stdout/stderr 运行日志
+t3-reins service uninstall  # 停止并卸载开机常驻
+```
+
+若只需前台临时启动：`./bin/t3-reins.mjs start --no-open`。
+
+默认本地地址（`http://127.0.0.1:18789`）：
+- **T3 Reins 控制面板**：`http://127.0.0.1:18789/reins`
+- **T3 Code 代理入口**：`http://127.0.0.1:18789/`
+
+### 3. 完成配对与接入点配置
+
+1. 打开 `http://127.0.0.1:18789/reins`，进入 **「1. 连接 T3 Code」**，按截图指引在 T3 Code **Settings → Sharing & access → + Create link** 复制一次性配对链接并连接；
+2. 如需外网与移动端访问，进入 **「2. 远程隧道 & 密钥」** 开启 Access Key 密钥锁并启动隧道；
+3. 进入 **「3. 多渠道接入点」** 挂载飞书、通用 Webhook、Telegram 或 Slack 渠道。
+
+---
+
+## 本地开发与校验
+
+```bash
+pnpm run build:ui   # 将 React + affectUI 控制面板打包至 dist/ui
+pnpm run typecheck  # 执行服务端与前端双 TS 配置类型检查
+pnpm test           # 运行 Vitest 单元测试与集成测试
+```
+
+---
+
+## License
+
+[MIT](./LICENSE) © 2026 Hanwen Jiang
+
+> *T3 Reins 为独立开源项目，与 T3 Code 维护团队无从属或官方背书关系。*

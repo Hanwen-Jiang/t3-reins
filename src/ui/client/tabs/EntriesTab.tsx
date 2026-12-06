@@ -5,12 +5,14 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-
 import { CodeBlock } from "@/components/ui/code-block-clean";
 import { AlertDialog, Dialog } from "@/components/ui/dialog-clean";
 import { EmptyState } from "@/components/ui/empty-state-clean";
+import { SegmentedControl } from "@/components/ui/segmented-control-clean";
 import { Select, type SelectOption } from "@/components/ui/select-clean";
 import { Separator } from "@/components/ui/separator-clean";
 import { TextField } from "@/components/ui/text-field-clean";
-import { toast } from "../components/ToastHost";
 import { apiJson, copyText } from "../api";
+import { toast } from "../components/ToastHost";
 import { VisualStepGuide, type GuideStepItem } from "../components/VisualStepGuide";
+import { UI_TEXT, guideImagePath, type Locale } from "../i18n";
 import type {
   EntryInspectResponse,
   EntryItem,
@@ -22,6 +24,7 @@ import type {
 } from "../types";
 
 export interface EntriesTabProps {
+  readonly locale: Locale;
   readonly schemas: EntrySchema[];
   readonly projects: ProjectSummary[];
   readonly providers: ProviderSummary[];
@@ -30,7 +33,10 @@ export interface EntriesTabProps {
   readonly onReload: () => Promise<void>;
 }
 
+type ChannelGuideKey = "feishu" | "webhook" | "bots";
+
 export function EntriesTab({
+  locale,
   schemas,
   projects,
   providers,
@@ -38,6 +44,10 @@ export function EntriesTab({
   guides,
   onReload,
 }: EntriesTabProps) {
+  const te = UI_TEXT[locale].entries;
+  const cancelLabel = UI_TEXT[locale].connect.cancel;
+
+  const [guideChannel, setGuideChannel] = useState<ChannelGuideKey>("feishu");
   const [kind, setKind] = useState<string>("");
   const [name, setName] = useState("");
   const [projectId, setProjectId] = useState<string>("__auto__");
@@ -54,6 +64,7 @@ export function EntriesTab({
   const [simBusy, setSimBusy] = useState(false);
 
   const [permsModalOpen, setPermsModalOpen] = useState(false);
+  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
   const [promptModalOpen, setPromptModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EntryItem | null>(null);
 
@@ -74,7 +85,7 @@ export function EntriesTab({
       else defaults[f.name] = "";
     }
     setDynConfig(defaults);
-  }, [activeSchema?.name]);
+  }, [activeSchema?.name, locale]);
 
   async function copyAndToast(text: string, msg: string) {
     await copyText(text);
@@ -103,10 +114,10 @@ export function EntriesTab({
       });
       setCreatedSecret(res.secret || null);
       setName("");
-      toast.success("接入点创建成功");
+      toast.success(te.createdToast);
       await onReload();
     } catch (err) {
-      toast.error("创建失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(te.createFailToast, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setCreating(false);
     }
@@ -119,10 +130,10 @@ export function EntriesTab({
         method: "POST",
         body: "{}",
       });
-      toast.success(entry.enabled ? "接入点已停止" : "接入点已启动");
+      toast.success(entry.enabled ? te.stoppedToast : te.startedToast);
       await onReload();
     } catch (err) {
-      toast.error("操作失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(te.createFailToast, { description: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -132,7 +143,7 @@ export function EntriesTab({
       method: "DELETE",
     });
     if (inspectEntry?.id === deleteTarget.id) setInspectEntry(null);
-    toast("已删除接入点", { description: deleteTarget.name });
+    toast(te.deletedToast, { description: deleteTarget.name });
     setDeleteTarget(null);
     await onReload();
   }
@@ -150,7 +161,7 @@ export function EntriesTab({
       setInspectData(ins);
       setSimResult(sim);
     } catch (err) {
-      toast.error("读取检查信息失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(te.createFailToast, { description: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -167,80 +178,113 @@ export function EntriesTab({
       );
       setSimResult(sim);
     } catch (err) {
-      toast.error("模拟失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(te.createFailToast, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setSimBusy(false);
     }
   }
 
-  const feishuSteps: GuideStepItem[] = [
-    {
-      id: "f1",
-      label: "创建机器人",
-      cue: "飞书后台创建「企业自建应用」→ 添加「机器人」能力 → 复制 App ID 与 Secret",
-      imageSrc: "/reins/assets/guides/feishu-step1-create.png",
-      imageAlt: "飞书开放平台创建机器人并复制凭据截图",
-      action: (
-        <a className="reins-link-btn" href="https://open.feishu.cn/app" target="_blank" rel="noopener">
-          打开飞书开放平台 ↗
-        </a>
-      ),
-    },
-    {
-      id: "f2",
-      label: "导入权限",
-      cue: "权限管理 → 点击「批量导入/导出权限」→ 一键粘贴下方权限 JSON",
-      imageSrc: "/reins/assets/guides/feishu-step2-perms.png",
-      imageAlt: "飞书开放平台批量导入权限 JSON 截图",
-      action: (
-        <div className="reins-row">
-          <Button
-            size="sm"
-            onClick={() =>
-              void copyAndToast(guides?.feishu.permissionsJson || "", "已复制飞书权限 JSON")
-            }
+  const guideStepsByChannel: Record<ChannelGuideKey, GuideStepItem[]> = {
+    feishu: [
+      {
+        id: "f1",
+        label: te.fStep1,
+        cue: te.fStep1Cue,
+        imageSrc: guideImagePath("feishu-step1-official", locale),
+        imageAlt: te.fStep1,
+        action: (
+          <a
+            className="reins-link-btn"
+            href={locale === "en" ? "https://open.larksuite.com/app" : "https://open.feishu.cn/app"}
+            target="_blank"
+            rel="noopener"
           >
-            复制权限 JSON
+            {te.fStep1Btn}
+          </a>
+        ),
+      },
+      {
+        id: "f2",
+        label: te.fStep2,
+        cue: te.fStep2Cue,
+        imageSrc: guideImagePath("feishu-step3-start", locale),
+        imageAlt: te.fStep2,
+        action: (
+          <div className="reins-row">
+            <Button
+              size="sm"
+              onClick={() => void copyAndToast(guides?.feishu.permissionsJson || "", te.copiedPerms)}
+            >
+              {te.copyPermsBtn}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setPermsModalOpen(true)}>
+              {te.fStep2Btn}
+            </Button>
+          </div>
+        ),
+      },
+      {
+        id: "f3",
+        label: te.fStep3,
+        cue: te.fStep3Cue,
+        imageSrc: "/reins/assets/guides/feishu-step4-events.png",
+        imageAlt: te.fStep3,
+        action: (
+          <div className="reins-row">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void copyAndToast("im.message.receive_v1", "im.message.receive_v1")}
+            >
+              im.message.receive_v1
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void copyAndToast("card.action.trigger", "card.action.trigger")}
+            >
+              card.action.trigger
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    webhook: [
+      {
+        id: "w1",
+        label: te.wStep1,
+        cue: te.wStep1Cue,
+        imageSrc: guideImagePath("webhook-step1", locale),
+        imageAlt: te.wStep1,
+      },
+      {
+        id: "w2",
+        label: te.wStep2,
+        cue: te.wStep2Cue,
+        action: (
+          <Button size="sm" onClick={() => setWebhookModalOpen(true)}>
+            {te.wViewExampleBtn}
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setPermsModalOpen(true)}>
-            预览内容
-          </Button>
-        </div>
-      ),
-    },
-    {
-      id: "f3",
-      label: "在本页启动",
-      cue: "先在下方面板创建飞书接入点并点「启动」，等状态变为在线长连接",
-      imageSrc: "/reins/assets/guides/feishu-step3-start.png",
-      imageAlt: "T3 Reins 启动飞书 WebSocket 长连接截图",
-    },
-    {
-      id: "f4",
-      label: "订阅长连接",
-      cue: "回到飞书「事件与回调」→ 选「使用长连接接收事件」→ 保存并添加以下事件",
-      imageSrc: "/reins/assets/guides/feishu-step4-events.png",
-      imageAlt: "飞书事件配置选择长连接并显示 Connected 截图",
-      action: (
-        <div className="reins-row">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void copyAndToast("im.message.receive_v1", "已复制 im.message.receive_v1")}
-          >
-            复制 im.message.receive_v1
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void copyAndToast("card.action.trigger", "已复制 card.action.trigger")}
-          >
-            复制 card.action.trigger
-          </Button>
-        </div>
-      ),
-    },
-  ];
+        ),
+      },
+    ],
+    bots: [
+      {
+        id: "b1",
+        label: te.bStep1,
+        cue: te.bStep1Cue,
+        imageSrc: guideImagePath("bots-telegram", locale),
+        imageAlt: te.bStep1,
+      },
+      {
+        id: "b2",
+        label: te.bStep2,
+        cue: te.bStep2Cue,
+        imageSrc: guideImagePath("bots-slack", locale),
+        imageAlt: te.bStep2,
+      },
+    ],
+  };
 
   const kindOptions: SelectOption[] = schemas.map((s) => ({
     value: s.name,
@@ -248,12 +292,12 @@ export function EntriesTab({
   }));
 
   const projectOptions: SelectOption[] = [
-    { value: "__auto__", label: "自动匹配首个项目" },
+    { value: "__auto__", label: te.projectAuto },
     ...projects.map((p) => ({ value: p.projectId, label: p.title, description: p.workspaceRoot })),
   ];
 
   const providerOptions: SelectOption[] = [
-    { value: "__auto__", label: "自动选择就绪引擎" },
+    { value: "__auto__", label: te.providerAuto },
     ...providers.map((p) => ({
       value: p.instanceId,
       label: p.displayName || p.instanceId,
@@ -261,59 +305,70 @@ export function EntriesTab({
     })),
   ];
 
+  const webhookCurlExample = `curl -X POST http://127.0.0.1:18789/api/hooks/entry/<ENTRY_ID> \\
+  -H "Authorization: Bearer <t3_ek_secret>" \\
+  -H "Content-Type: application/json" \\
+  -d '{"id":"run_42","event":"ci_failed","source":"github-actions","title":"Typecheck failed"}'`;
+
   return (
     <div className="reins-stack">
       <VisualStepGuide
-        title="飞书机器人 4 步接入引导"
-        description="支持官方 WebSocket 长连接，无需公网 IP 即可双向交互与审批。"
-        headerAction={
-          <div className="reins-row">
-            <Button variant="secondary" size="sm" onClick={() => setPromptModalOpen(true)}>
-              AI 协助指令
-            </Button>
-            <Button
+        locale={locale}
+        title={te.guideTitle}
+        description={te.guideDesc}
+        topControls={
+          <div style={{ marginTop: 10 }}>
+            <SegmentedControl
+              aria-label={te.channelSwitchAria}
               size="sm"
-              onClick={() =>
-                void copyAndToast(guides?.feishu.permissionsJson || "", "已复制飞书权限 JSON")
-              }
-            >
-              一键复制权限 JSON
-            </Button>
+              value={guideChannel}
+              onChange={(v) => setGuideChannel(v as ChannelGuideKey)}
+              options={[
+                { value: "feishu", label: te.channels.feishu },
+                { value: "webhook", label: te.channels.webhook },
+                { value: "bots", label: te.channels.bots },
+              ]}
+            />
           </div>
         }
-        steps={feishuSteps}
+        headerAction={
+          guideChannel === "feishu" ? (
+            <div className="reins-row">
+              <Button variant="secondary" size="sm" onClick={() => setPromptModalOpen(true)}>
+                {te.aiPromptBtn}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => void copyAndToast(guides?.feishu.permissionsJson || "", te.copiedPerms)}
+              >
+                {te.copyPermsBtn}
+              </Button>
+            </div>
+          ) : undefined
+        }
+        steps={guideStepsByChannel[guideChannel]}
       />
 
       <div className="reins-grid-2">
         <Card>
-          <CardHeader title="新建接入点" titleAs="h2" description="添加飞书长连接机器人或通用 Webhook。" />
+          <CardHeader title={te.newTitle} titleAs="h2" description={te.newDesc} />
           <CardContent>
             <div className="reins-stack">
-              <Select label="接入点类型" options={kindOptions} value={kind || null} onChange={setKind} />
+              <Select label={te.kindLabel} options={kindOptions} value={kind || null} onChange={setKind} />
               <TextField
-                label="显示名称"
+                label={te.nameLabel}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="团队飞书研发助手"
+                placeholder={te.namePlaceholder}
               />
-              <Select
-                label="默认绑定项目"
-                options={projectOptions}
-                value={projectId}
-                onChange={setProjectId}
-              />
-              <Select
-                label="默认 Agent Harness"
-                options={providerOptions}
-                value={providerId}
-                onChange={setProviderId}
-              />
+              <Select label={te.projectLabel} options={projectOptions} value={projectId} onChange={setProjectId} />
+              <Select label={te.providerLabel} options={providerOptions} value={providerId} onChange={setProviderId} />
               <TextField
-                label="默认模型"
-                optional
+                label={te.modelLabel}
+                optional={te.modelOptional}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="留空则使用引擎默认模型"
+                placeholder={te.modelPlaceholder}
               />
               {activeSchema?.fields.map((f) => {
                 const val = dynConfig[f.name] ?? "";
@@ -341,36 +396,26 @@ export function EntriesTab({
                   />
                 );
               })}
-              {createdSecret && (
-                <TextField label="Webhook Bearer Secret（仅显示一次）" readOnly copyable value={createdSecret} />
-              )}
+              {createdSecret && <TextField label={te.webhookSecretLabel} readOnly copyable value={createdSecret} />}
             </div>
           </CardContent>
           <CardFooter>
-            <span>敏感 Secret 将自动脱敏保存</span>
+            <span>{te.secretNote}</span>
             <Button
               loading={creating}
               style={{ marginInlineStart: "auto" }}
               onClick={() => void handleCreate()}
             >
-              创建接入点
+              {te.createBtn}
             </Button>
           </CardFooter>
         </Card>
 
         <Card>
-          <CardHeader
-            title="已配置接入点"
-            titleAs="h2"
-            description="点击启动即可保持官方 Protobuf WebSocket 长连接在线。"
-          />
+          <CardHeader title={te.listTitle} titleAs="h2" description={te.listDesc} />
           <CardContent>
             {entries.length === 0 ? (
-              <EmptyState
-                bare
-                title="还没有接入点"
-                text="在左侧选择飞书机器人或 Webhook 创建后即可在线管理。"
-              />
+              <EmptyState bare title={te.emptyTitle} text={te.emptyText} />
             ) : (
               <div>
                 {entries.map((entry, idx) => {
@@ -396,13 +441,13 @@ export function EntriesTab({
                             variant={entry.enabled ? "secondary" : "primary"}
                             onClick={() => void toggleEntry(entry)}
                           >
-                            {entry.enabled ? "停止" : "启动"}
+                            {entry.enabled ? te.stop : te.start}
                           </Button>
                           <Button size="sm" variant="secondary" onClick={() => void openInspect(entry)}>
-                            检查 / 模拟
+                            {te.inspectBtn}
                           </Button>
                           <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(entry)}>
-                            删除
+                            {te.deleteBtn}
                           </Button>
                         </div>
                       </div>
@@ -420,10 +465,10 @@ export function EntriesTab({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
-        title="删除此接入点？"
-        description={`确定删除「${deleteTarget?.name || ""}」吗？删除后对应的长连接与 Webhook 地址将立即失效。`}
-        confirmLabel="确认删除"
-        cancelLabel="取消"
+        title={te.deleteTitle}
+        description={`${te.deleteDescPrefix}${deleteTarget?.name || ""}${te.deleteDescSuffix}`}
+        confirmLabel={te.confirmDelete}
+        cancelLabel={cancelLabel}
         onConfirm={confirmDelete}
       />
 
@@ -433,21 +478,21 @@ export function EntriesTab({
           if (!open) setInspectEntry(null);
         }}
         size="lg"
-        title={`接入点检查 · ${inspectEntry?.name || ""}`}
-        description="演练指令路由结果与飞书 Card 2.0 输出结构。"
+        title={`${te.inspectPrefix}${inspectEntry?.name || ""}`}
+        description={te.inspectDesc}
       >
         <div className="reins-stack">
           <div className="reins-row">
             <div style={{ flex: 1, minWidth: 220 }}>
               <TextField
-                aria-label="模拟输入文本"
+                aria-label="Simulate input"
                 value={simInput}
                 onChange={(e) => setSimInput(e.target.value)}
-                placeholder="/reins help"
+                placeholder={te.simPlaceholder}
               />
             </div>
             <Button loading={simBusy} onClick={() => void runSimulate()}>
-              运行模拟
+              {te.runSimBtn}
             </Button>
           </div>
           <CodeBlock
@@ -477,8 +522,8 @@ export function EntriesTab({
         open={permsModalOpen}
         onOpenChange={setPermsModalOpen}
         size="lg"
-        title="飞书权限 JSON 与指令速查"
-        description="可直接复制导入飞书开放平台权限管理。"
+        title={te.permsModalTitle}
+        description={te.permsModalDesc}
       >
         <div className="reins-stack">
           <CodeBlock
@@ -486,7 +531,7 @@ export function EntriesTab({
             filename="feishu-permissions.json"
             maxHeight={260}
             code={guides?.feishu.permissionsJson || "{}"}
-            onCopy={() => toast.success("已复制权限 JSON")}
+            onCopy={() => toast.success(te.copiedPerms)}
           />
           <CodeBlock
             language="bash"
@@ -502,19 +547,35 @@ export function EntriesTab({
       </Dialog>
 
       <Dialog
+        open={webhookModalOpen}
+        onOpenChange={setWebhookModalOpen}
+        size="lg"
+        title={te.webhookModalTitle}
+        description={te.webhookModalDesc}
+      >
+        <CodeBlock
+          language="bash"
+          filename="webhook-trigger.sh"
+          wrap
+          maxHeight={260}
+          code={webhookCurlExample}
+        />
+      </Dialog>
+
+      <Dialog
         open={promptModalOpen}
         onOpenChange={setPromptModalOpen}
         size="lg"
-        title="飞书配置 AI 协助指令"
-        description="复制后交给任意 Coding Agent 自动核对接入点。"
+        title={te.promptModalTitle}
+        description={te.promptModalDesc}
       >
         <CodeBlock
           language="bash"
           filename="feishu-setup-prompt.txt"
           wrap
           maxHeight={320}
-          code={guides?.feishu.defaultAiPrompt || "加载中..."}
-          onCopy={() => toast.success("已复制飞书 AI 协助指令")}
+          code={guides?.feishu.defaultAiPrompt || "..."}
+          onCopy={() => toast.success(te.copiedPrompt)}
         />
       </Dialog>
     </div>

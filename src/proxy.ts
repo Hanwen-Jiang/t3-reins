@@ -555,9 +555,10 @@ export class ReinsProxyServer {
     if (pathname === "/api/reins/tunnel/prompt" && method === "GET") {
       const modeRaw = url.searchParams.get("mode");
       const mode = modeRaw === "quick" ? "quick" : "named";
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
       const hostname = url.searchParams.get("hostname") || this.tunnel.getStatus().namedHostname;
       sendJson(res, 200, {
-        prompt: buildCloudflareAiPrompt({ proxyPort: this.actualPort, hostname, mode }),
+        prompt: buildCloudflareAiPrompt({ proxyPort: this.actualPort, hostname, mode, lang }),
       });
       return;
     }
@@ -570,6 +571,7 @@ export class ReinsProxyServer {
 
     if (pathname === "/api/reins/guides" && method === "GET") {
       const tun = this.tunnel.getStatus();
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
       sendJson(
         res,
         200,
@@ -577,13 +579,15 @@ export class ReinsProxyServer {
           proxyPort: this.actualPort,
           hostname: tun.namedHostname,
           publicUrl: tun.publicUrl,
+          lang,
         }),
       );
       return;
     }
 
     if (pathname === "/api/reins/entries/schemas" && method === "GET") {
-      sendJson(res, 200, { schemas: this.entries.listSchemas() });
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
+      sendJson(res, 200, { schemas: this.entries.listSchemas(lang) });
       return;
     }
 

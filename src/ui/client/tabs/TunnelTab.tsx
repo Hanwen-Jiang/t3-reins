@@ -8,33 +8,24 @@ import { SegmentedControl } from "@/components/ui/segmented-control-clean";
 import { Select, type SelectOption } from "@/components/ui/select-clean";
 import { Switch } from "@/components/ui/switch-clean";
 import { TextField } from "@/components/ui/text-field-clean";
-import { toast } from "../components/ToastHost";
 import { apiJson } from "../api";
+import { toast } from "../components/ToastHost";
 import { VisualStepGuide, type GuideStepItem } from "../components/VisualStepGuide";
+import { UI_TEXT, guideImagePath, type Locale } from "../i18n";
 import type { ReinsStatusResponse, SetupGuidesResponse } from "../types";
 
 export interface TunnelTabProps {
+  readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
   readonly guides: SetupGuidesResponse | null;
   readonly onReload: () => Promise<void>;
 }
 
-const MODE_OPTIONS: SelectOption[] = [
-  { value: "off", label: "关闭 · 仅本机访问", description: "不暴露任何公网端口" },
-  { value: "quick", label: "Quick Tunnel · 免账号秒启", description: "生成临时 *.trycloudflare.com 地址" },
-  { value: "named", label: "Named Tunnel · 固定自定义域名", description: "绑定你自己的 Cloudflare 域名" },
-  { value: "external", label: "External URL · 已有自建反代", description: "配合 Tailscale / Nginx / Caddy 使用" },
-];
-
-const PROTOCOL_OPTIONS: SelectOption[] = [
-  { value: "auto", label: "Auto（推荐）", description: "优先 QUIC，受阻自动切 HTTP/2" },
-  { value: "http2", label: "HTTP/2", description: "UDP 受限时直接走 HTTP/2" },
-  { value: "quic", label: "QUIC", description: "强制使用 QUIC" },
-];
-
-export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
+export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) {
   const tun = status?.tunnel;
   const ak = status?.accessKey;
+  const tt = UI_TEXT[locale].tunnel;
+  const cancelLabel = UI_TEXT[locale].connect.cancel;
 
   const [mode, setMode] = useState<string>("off");
   const [namedToken, setNamedToken] = useState("");
@@ -77,10 +68,10 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
         method: "PUT",
         body: JSON.stringify({ mode, namedToken, namedHostname, externalUrl, protocol, autoStart }),
       });
-      toast.success("隧道配置已保存");
+      toast.success(tt.savedToast);
       await onReload();
     } catch (err) {
-      toast.error("保存失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(tt.saveFailToast, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setSavingTunnel(false);
     }
@@ -90,11 +81,11 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
     setStartingTunnel(true);
     try {
       await apiJson("/api/reins/tunnel/start", { method: "POST", body: "{}" });
-      toast.success("正在拉起 Cloudflare 隧道");
+      toast.success(tt.startedToast);
       setTimeout(() => void onReload(), 1500);
       await onReload();
     } catch (err) {
-      toast.error("启动失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(tt.startFailToast, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setStartingTunnel(false);
     }
@@ -102,7 +93,7 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
 
   async function stopTunnel() {
     await apiJson("/api/reins/tunnel/stop", { method: "POST", body: "{}" });
-    toast("隧道已停止");
+    toast(tt.stoppedToast);
     await onReload();
   }
 
@@ -113,10 +104,10 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
         method: "POST",
         body: "{}",
       });
-      toast.success("cloudflared 已就绪", { description: res.version || res.path });
+      toast.success(tt.cfReadyToast, { description: res.version || res.path });
       await onReload();
     } catch (err) {
-      toast.error("安装失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(tt.installFailToast, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setInstallingCf(false);
     }
@@ -128,7 +119,7 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
       body: JSON.stringify({ generate: true, enabled: true }),
     });
     if (res.generatedKey) setGeneratedAk(res.generatedKey);
-    toast.success("已生成并启用 Access Key");
+    toast.success(tt.akGenToast);
     await onReload();
   }
 
@@ -139,10 +130,10 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
         body: JSON.stringify({ customKey: customAk, enabled: true }),
       });
       setCustomAk("");
-      toast.success("自定义密钥已启用");
+      toast.success(tt.akCustomToast);
       await onReload();
     } catch (err) {
-      toast.error("保存失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(tt.saveFailToast, { description: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -151,7 +142,7 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
       method: "POST",
       body: JSON.stringify({ enabled: next }),
     });
-    toast(next ? "Access Key 锁已开启" : "Access Key 锁已关闭");
+    toast(next ? tt.akToggleOn : tt.akToggleOff);
     await onReload();
   }
 
@@ -161,7 +152,7 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
       body: JSON.stringify({ clear: true }),
     });
     setGeneratedAk(null);
-    toast("Access Key 已清除");
+    toast(tt.akClearedToast);
     await onReload();
   }
 
@@ -176,69 +167,73 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
         },
       );
       setMobilePair(res);
-      toast.success("已生成手机 App 配对链接");
+      toast.success(tt.mobileGenToast);
     } catch (err) {
-      toast.error("生成失败", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(tt.mobileFailToast, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setMobileBusy(false);
     }
   }
 
+  const modeOptions: SelectOption[] = [
+    { value: "off", label: tt.modes.offLabel, description: tt.modes.offDesc },
+    { value: "quick", label: tt.modes.quickLabel, description: tt.modes.quickDesc },
+    { value: "named", label: tt.modes.namedLabel, description: tt.modes.namedDesc },
+    { value: "external", label: tt.modes.externalLabel, description: tt.modes.externalDesc },
+  ];
+
+  const protocolOptions: SelectOption[] = [
+    { value: "auto", label: tt.protocols.autoLabel, description: tt.protocols.autoDesc },
+    { value: "http2", label: tt.protocols.http2Label, description: tt.protocols.http2Desc },
+    { value: "quic", label: tt.protocols.quicLabel, description: tt.protocols.quicDesc },
+  ];
+
   const guideSteps: Record<"quick" | "named" | "ai", GuideStepItem[]> = {
     quick: [
       {
         id: "q1",
-        label: "开启访问密钥",
-        cue: "公网穿透前先点击右侧「随机生成新密钥」并开启锁屏保护",
-        imageSrc: "/reins/assets/guides/cf-quick-step1.png",
-        imageAlt: "T3 Reins Access Key 开启截图",
+        label: tt.qStep1,
+        cue: tt.qStep1Cue,
+        imageSrc: guideImagePath("cf-quick-step1", locale),
+        imageAlt: tt.qStep1,
       },
       {
         id: "q2",
-        label: "选择 Quick 启动",
-        cue: "模式选 Quick Tunnel → 保存并点击「启动隧道」，复制上方公网链接",
-        imageSrc: "/reins/assets/guides/cf-quick-step2.png",
-        imageAlt: "T3 Reins Quick Tunnel 启动与公网链接截图",
+        label: tt.qStep2,
+        cue: tt.qStep2Cue,
+        imageSrc: guideImagePath("cf-quick-step2", locale),
+        imageAlt: tt.qStep2,
       },
     ],
     named: [
       {
         id: "n1",
-        label: "Zero Trust 建隧道",
-        cue: "在 Cloudflare Zero Trust → Networks → Tunnels 创建并复制 Token",
-        imageSrc: "/reins/assets/guides/cf-named-step1.png",
-        imageAlt: "Cloudflare Zero Trust 创建 Tunnel 复制 Token 截图",
+        label: tt.nStep1,
+        cue: tt.nStep1Cue,
         action: (
           <a className="reins-link-btn" href="https://one.dash.cloudflare.com" target="_blank" rel="noopener">
-            打开 Cloudflare ↗
+            {tt.nStep1Btn}
           </a>
         ),
       },
       {
         id: "n2",
-        label: "指向本地端口",
-        cue: "在 Public Hostname 中选 HTTP，目标填写 127.0.0.1:18789",
-        imageSrc: "/reins/assets/guides/cf-named-step2.png",
-        imageAlt: "Cloudflare Public Hostname 指向 127.0.0.1:18789 截图",
-      },
-      {
-        id: "n3",
-        label: "填入并后台保活",
-        cue: "回到本页模式选 Named Tunnel，粘贴 Token 与域名后点击「启动隧道」",
-        imageSrc: "/reins/assets/guides/cf-named-step3.png",
-        imageAlt: "T3 Reins Named Tunnel 填入 Token 启动截图",
+        label: tt.nStep2,
+        cue: tt.nStep2Cue,
+        imageSrc: guideImagePath("cf-named-step3", locale),
+        imageAlt: tt.nStep2,
       },
     ],
     ai: [
       {
         id: "a1",
-        label: "一键让 AI 配置",
-        cue: "复制下方指令交给任意 AI Agent，只需在浏览器授权一次域名即可跑通",
-        imageSrc: "/reins/assets/guides/cf-ai-step1.png",
-        imageAlt: "一键复制 Cloudflare AI 自动配置指令截图",
+        label: tt.aStep1,
+        cue: tt.aStep1Cue,
+        imageSrc: guideImagePath("cf-ai-step1", locale),
+        imageAlt: tt.aStep1,
         action: (
           <Button size="sm" onClick={() => setPromptModalOpen(true)}>
-            查看并复制 AI 指令
+            {tt.aStep1Btn}
           </Button>
         ),
       },
@@ -250,44 +245,39 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
       <div className="reins-grid-2">
         <Card>
           <CardHeader
-            title="Cloudflare 隧道"
+            title={tt.title}
             titleAs="h2"
-            description="无需公网 IP 或改动 T3 Code，将远程请求安全透传到本机。"
+            description={tt.desc}
             action={
               tun?.status === "running" && tun.publicUrl ? (
                 <Badge tone="success" live>
-                  运行中
+                  {tt.running}
                 </Badge>
               ) : tun?.status === "error" ? (
                 <Badge tone="danger" dot>
-                  异常
+                  {tt.error}
                 </Badge>
               ) : (
                 <Badge tone="neutral" dot>
-                  {tun?.mode === "off" ? "已关闭" : tun?.status || "就绪"}
+                  {tun?.mode === "off" ? tt.closed : tun?.status || tt.ready}
                 </Badge>
               )
             }
           />
           <CardContent>
             <div className="reins-stack">
-              <Select
-                label="隧道模式"
-                options={MODE_OPTIONS}
-                value={mode}
-                onChange={(v) => setMode(v)}
-              />
+              <Select label={tt.modeLabel} options={modeOptions} value={mode} onChange={setMode} />
               {mode === "named" && (
                 <>
                   <TextField
-                    label="Tunnel Token"
+                    label={tt.tokenLabel}
                     type="password"
                     value={namedToken}
                     onChange={(e) => setNamedToken(e.target.value)}
                     placeholder="eyJh..."
                   />
                   <TextField
-                    label="绑定自定义域名"
+                    label={tt.hostnameLabel}
                     value={namedHostname}
                     onChange={(e) => setNamedHostname(e.target.value)}
                     placeholder="t3.your-domain.com"
@@ -296,50 +286,45 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
               )}
               {mode === "external" && (
                 <TextField
-                  label="外部反代 HTTPS 地址"
+                  label={tt.externalLabel}
                   value={externalUrl}
                   onChange={(e) => setExternalUrl(e.target.value)}
                   placeholder="https://t3.your-domain.com"
                 />
               )}
-              <Select
-                label="传输协议"
-                options={PROTOCOL_OPTIONS}
-                value={protocol}
-                onChange={(v) => setProtocol(v)}
-              />
+              <Select label={tt.protocolLabel} options={protocolOptions} value={protocol} onChange={setProtocol} />
               <Switch
                 placement="end"
-                label="启动 T3 Reins 时自动拉起隧道"
+                label={tt.autoStartLabel}
                 checked={autoStart}
                 onChange={(e) => setAutoStart(e.target.checked)}
               />
               {tun?.publicUrl && (
-                <TextField label="当前公网入口" readOnly copyable value={tun.publicUrl} />
+                <TextField label={tt.publicUrlLabel} readOnly copyable value={tun.publicUrl} />
               )}
             </div>
           </CardContent>
           <CardFooter>
             <span>
               {tun?.cloudflaredAvailable
-                ? `cloudflared ${tun.cloudflaredVersion || "就绪"}`
-                : "未检测到 cloudflared"}
+                ? `cloudflared ${tun.cloudflaredVersion || tt.ready}`
+                : tt.cfMissing}
             </span>
             <div className="reins-row" style={{ marginInlineStart: "auto" }}>
               <Button variant="secondary" size="sm" loading={savingTunnel} onClick={() => void saveTunnel()}>
-                保存
+                {tt.save}
               </Button>
               {tun?.status === "running" ? (
                 <Button variant="destructive" size="sm" onClick={() => void stopTunnel()}>
-                  停止隧道
+                  {tt.stop}
                 </Button>
               ) : (
                 <Button size="sm" loading={startingTunnel} onClick={() => void startTunnel()}>
-                  启动隧道
+                  {tt.start}
                 </Button>
               )}
               <Button variant="ghost" size="sm" loading={installingCf} onClick={() => void installCloudflared()}>
-                检查二进制
+                {tt.checkBin}
               </Button>
             </div>
           </CardFooter>
@@ -348,12 +333,12 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
         <div className="reins-stack">
           <Card>
             <CardHeader
-              title="Access Key 远程密钥锁"
+              title={tt.akTitle}
               titleAs="h2"
-              description="远程域名访客须验证密钥；本机 127.0.0.1 免密直连。"
+              description={tt.akDesc}
               action={
                 <Badge tone={ak?.enabled ? "success" : "warning"} dot>
-                  {ak?.enabled ? "保护中" : "未开启"}
+                  {ak?.enabled ? tt.akProtected : tt.akDisabled}
                 </Badge>
               }
             />
@@ -361,78 +346,72 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
               <div className="reins-stack">
                 <Switch
                   placement="end"
-                  label="启用公网访问密钥验证"
-                  description={ak?.envOverrideActive ? "当前由环境变量 T3_REINS_ACCESS_KEY 接管" : undefined}
+                  label={tt.akEnableLabel}
+                  description={ak?.envOverrideActive ? tt.akEnvDesc : undefined}
                   checked={Boolean(ak?.enabled)}
                   onChange={(e) => void toggleAccessKey(e.target.checked)}
                 />
-                {generatedAk && (
-                  <TextField label="新生成的 Access Key（仅显示一次）" readOnly copyable value={generatedAk} />
-                )}
+                {generatedAk && <TextField label={tt.akGeneratedLabel} readOnly copyable value={generatedAk} />}
                 <TextField
-                  label="设置自定义密码（至少 8 位）"
+                  label={tt.akCustomLabel}
                   type="password"
                   value={customAk}
                   onChange={(e) => setCustomAk(e.target.value)}
-                  placeholder="输入固定远程密码"
+                  placeholder={tt.akCustomPlaceholder}
                 />
               </div>
             </CardContent>
             <CardFooter>
               <Button size="sm" onClick={() => void generateAccessKey()}>
-                随机生成密钥
+                {tt.akGenBtn}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => void saveCustomAccessKey()}>
-                保存自定义
+                {tt.akSaveBtn}
               </Button>
               <AlertDialog
                 open={clearAkOpen}
                 onOpenChange={setClearAkOpen}
                 trigger={
                   <Button variant="destructive" size="sm" style={{ marginInlineStart: "auto" }}>
-                    清除
+                    {tt.akClearBtn}
                   </Button>
                 }
-                title="确认清除 Access Key？"
-                description="清除后若隧道仍开启，远程浏览器将无需密码即可打开面板。"
-                confirmLabel="确认清除"
-                cancelLabel="取消"
+                title={tt.akClearTitle}
+                description={tt.akClearDesc}
+                confirmLabel={tt.akClearBtn}
+                cancelLabel={cancelLabel}
                 onConfirm={clearAccessKey}
               />
             </CardFooter>
           </Card>
 
           <Card>
-            <CardHeader
-              title="手机 App 直连配对"
-              titleAs="h2"
-              description="为 iOS / Android 官方 App 生成一次性配对链接。"
-            />
+            <CardHeader title={tt.mobileTitle} titleAs="h2" description={tt.mobileDesc} />
             <CardContent>
               <div className="reins-stack">
                 <TextField
-                  label="设备备注名"
+                  label={tt.mobileLabel}
                   value={mobileLabel}
                   onChange={(e) => setMobileLabel(e.target.value)}
                   placeholder="iPhone / Android App"
                 />
                 {mobilePair && (
                   <>
-                    <TextField label="配对 URL" readOnly copyable value={mobilePair.pairingUrl} />
+                    <TextField label={tt.mobilePairUrl} readOnly copyable value={mobilePair.pairingUrl} />
                     <TextField label="Deep Link" readOnly copyable value={mobilePair.deepLinkUrl} />
                   </>
                 )}
               </div>
             </CardContent>
             <CardFooter>
-              <span>需先启动公网隧道</span>
+              <span>{tt.mobileNeedTunnel}</span>
               <Button
                 size="sm"
                 loading={mobileBusy}
                 style={{ marginInlineStart: "auto" }}
                 onClick={() => void createMobilePair()}
               >
-                生成手机配对码
+                {tt.mobileGenBtn}
               </Button>
             </CardFooter>
           </Card>
@@ -440,19 +419,20 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
       </div>
 
       <VisualStepGuide
-        title="隧道配置图文指引"
-        description="选好模式后对照截图点击即可。"
+        locale={locale}
+        title={tt.guideTitle}
+        description={tt.guideDesc}
         topControls={
           <div style={{ marginTop: 10 }}>
             <SegmentedControl
-              aria-label="隧道教程模式"
+              aria-label={tt.guideModesAria}
               size="sm"
               value={guideMode}
               onChange={(v) => setGuideMode(v as "quick" | "named" | "ai")}
               options={[
-                { value: "quick", label: "Quick 零配置" },
-                { value: "named", label: "Named 固定域名" },
-                { value: "ai", label: "AI 自动配置" },
+                { value: "quick", label: tt.guideQuick },
+                { value: "named", label: tt.guideNamed },
+                { value: "ai", label: tt.guideAi },
               ]}
             />
           </div>
@@ -464,16 +444,16 @@ export function TunnelTab({ status, guides, onReload }: TunnelTabProps) {
         open={promptModalOpen}
         onOpenChange={setPromptModalOpen}
         size="lg"
-        title="Cloudflare 一键 AI 配置指令"
-        description="复制后发给 Antigravity / Claude Code / Codex 即可自动跑通。"
+        title={tt.promptModalTitle}
+        description={tt.promptModalDesc}
       >
         <CodeBlock
           language="bash"
           filename="cloudflare-setup-prompt.txt"
           wrap
           maxHeight={340}
-          code={guides?.cloudflare.defaultAiPrompt || "加载中..."}
-          onCopy={() => toast.success("已复制 AI 配置指令")}
+          code={guides?.cloudflare.defaultAiPrompt || "..."}
+          onCopy={() => toast.success(tt.promptCopied)}
         />
       </Dialog>
     </div>

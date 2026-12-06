@@ -1,7 +1,7 @@
 {
   "name": "t3-reins",
   "version": "0.1.0",
-  "description": "Zero-modification standalone companion for T3 Code with self-service Cloudflare Tunnel, Access Key remote gate, and OpenReins Feishu/Webhook entry points.",
+  "description": "Autonomous SuperAgent control plane, remote gateway, and multi-channel entry-point engine (Feishu/Lark, Webhook/CI, Telegram, Slack) for T3 Code.",
   "type": "module",
   "license": "MIT",
   "repository": {

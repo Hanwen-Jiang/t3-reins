@@ -16,8 +16,8 @@ import { buildCardV2 } from "./feishu/cardV2.ts";
 import { parseMessage } from "./feishu/router.ts";
 import {
   applySchemaDefaults,
-  ENTRY_SCHEMAS,
   getEntrySchema,
+  listLocalizedSchemas,
   mergeConfigPreservingSecrets,
   redactEntryConnection,
   sha256Hex,
@@ -74,8 +74,8 @@ export class EntryService {
     return runtimeStatus ? { ...redacted, runtimeStatus } : redacted;
   }
 
-  listSchemas(): ReadonlyArray<EntrySchema> {
-    return ENTRY_SCHEMAS;
+  listSchemas(lang: "zh" | "en" = "zh"): ReadonlyArray<EntrySchema> {
+    return listLocalizedSchemas(lang);
   }
 
   list(): EntryConnection[] {

@@ -13,7 +13,7 @@ export function renderLoginPageHtml(options: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>T3 Reins · 访问密钥验证</title>
+  <title>T3 Reins · Access Key Gate</title>
   <link rel="stylesheet" href="/reins/assets/theme.css" />
 </head>
 <body>
@@ -30,7 +30,7 @@ export function renderControlPanelHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>T3 Reins · 官方 T3 Code 无侵入外挂控制台</title>
+  <title>T3 Reins · SuperAgent Control Plane</title>
   <link rel="stylesheet" href="/reins/assets/theme.css" />
 </head>
 <body>

@@ -7,24 +7,27 @@ import { EmptyState } from "@/components/ui/empty-state-clean";
 import { Switch } from "@/components/ui/switch-clean";
 import { TextField } from "@/components/ui/text-field-clean";
 import { ThinkingLoader } from "@/components/ui/thinking-loader-clean";
-import { toast } from "../components/ToastHost";
 import { apiJson } from "../api";
+import { toast } from "../components/ToastHost";
 import { VisualStepGuide } from "../components/VisualStepGuide";
+import { UI_TEXT, guideImagePath, type Locale } from "../i18n";
 import type { ReinsStatusResponse } from "../types";
 
 export interface ConnectTabProps {
+  readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
   readonly loading: boolean;
   readonly onReload: () => Promise<void>;
 }
 
-export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
+export function ConnectTab({ locale, status, loading, onReload }: ConnectTabProps) {
   const [pairingInput, setPairingInput] = useState("");
   const [customOriginEnabled, setCustomOriginEnabled] = useState(false);
   const [customOrigin, setCustomOrigin] = useState("");
   const [pairingBusy, setPairingBusy] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
 
+  const tc = UI_TEXT[locale].connect;
   const t3 = status?.t3;
   const projects = status?.projects ?? [];
   const providers = status?.providers ?? [];
@@ -32,7 +35,7 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
   async function handlePair() {
     const val = pairingInput.trim();
     if (!val) {
-      toast.error("请先粘贴配对链接或 Token");
+      toast.error(tc.pairEmptyToast);
       return;
     }
     setPairingBusy(true);
@@ -45,10 +48,10 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
         }),
       });
       setPairingInput("");
-      toast.success("已配对官方 T3 Code");
+      toast.success(tc.pairOkToast);
       await onReload();
     } catch (err) {
-      toast.error("配对失败", {
+      toast.error(tc.pairFailToast, {
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -58,7 +61,7 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
 
   async function handleDisconnect() {
     await apiJson("/api/reins/t3/disconnect", { method: "POST", body: "{}" });
-    toast("已清除 T3 Code 配对凭据");
+    toast(tc.clearedToast);
     await onReload();
   }
 
@@ -67,27 +70,23 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
       <div className="reins-grid-2">
         <Card>
           <CardHeader
-            title="官方 T3 Code 连接状态"
+            title={tc.statusTitle}
             titleAs="h2"
-            description="通过只读探测 ~/.t3/userdata 自动发现本地实例，不修改源码与数据库。"
+            description={tc.statusDesc}
             action={
               loading ? (
-                <ThinkingLoader
-                  size="sm"
-                  phases={["探测本机服务", "连接 WS RPC"]}
-                  done={Boolean(t3)}
-                />
+                <ThinkingLoader size="sm" phases={[...tc.probingPhases]} done={Boolean(t3)} />
               ) : t3?.connected ? (
                 <Badge tone="success" live>
-                  已连接
+                  {tc.connected}
                 </Badge>
               ) : t3?.effectiveOrigin ? (
                 <Badge tone="warning" dot>
-                  待配对
+                  {tc.pendingPair}
                 </Badge>
               ) : (
                 <Badge tone="danger" dot>
-                  未发现
+                  {tc.notFound}
                 </Badge>
               )
             }
@@ -95,45 +94,45 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
           <CardContent>
             <div className="reins-stack">
               <TextField
-                label="当前接入地址"
+                label={tc.endpointLabel}
                 readOnly
                 copyable
-                value={t3?.effectiveOrigin || "暂未发现运行中的 T3 Code 实例"}
+                value={t3?.effectiveOrigin || tc.noInstance}
               />
               <div className="reins-kv-grid">
                 <div className="reins-kv-box">
-                  <span className="reins-kv-label">版本 / PID</span>
+                  <span className="reins-kv-label">{tc.versionPid}</span>
                   <span className="reins-kv-val">
                     {t3?.serverVersion ? `v${t3.serverVersion}` : "—"} · PID {t3?.pid ?? "—"}
                   </span>
                 </div>
                 <div className="reins-kv-box">
-                  <span className="reins-kv-label">鉴权状态</span>
+                  <span className="reins-kv-label">{tc.authState}</span>
                   <span className="reins-kv-val">
-                    {t3?.paired ? "已配对授权" : t3?.authPolicy || "未配对"}
+                    {t3?.paired ? tc.paired : t3?.authPolicy || tc.unpaired}
                   </span>
                 </div>
               </div>
             </div>
           </CardContent>
           <CardFooter>
-            <span>{t3?.lastError ? `提示：${t3.lastError}` : "WS RPC 实时同步中"}</span>
+            <span>{t3?.lastError ? `${tc.hintPrefix}${t3.lastError}` : tc.wsSynced}</span>
             <div className="reins-row" style={{ marginInlineStart: "auto" }}>
               <Button variant="secondary" size="sm" onClick={() => void onReload()}>
-                刷新状态
+                {tc.refresh}
               </Button>
               <AlertDialog
                 open={disconnectOpen}
                 onOpenChange={setDisconnectOpen}
                 trigger={
                   <Button variant="destructive" size="sm">
-                    清除凭据
+                    {tc.clearCreds}
                   </Button>
                 }
-                title="清除已保存的配对凭据？"
-                description="清除后需重新粘贴 T3 Code 配对链接才能恢复飞书/Webhook 调用。"
-                confirmLabel="确认清除"
-                cancelLabel="取消"
+                title={tc.clearTitle}
+                description={tc.clearDesc}
+                confirmLabel={tc.confirmClear}
+                cancelLabel={tc.cancel}
                 onConfirm={handleDisconnect}
               />
             </div>
@@ -141,15 +140,11 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
         </Card>
 
         <Card>
-          <CardHeader
-            title="绑定 / 粘贴配对链接"
-            titleAs="h2"
-            description="在下面粘贴一次配对链接，即可启用隧道与飞书代理调度。"
-          />
+          <CardHeader title={tc.pairTitle} titleAs="h2" description={tc.pairDesc} />
           <CardContent>
             <div className="reins-stack">
               <TextField
-                label="配对链接或 Token"
+                label={tc.pairLabel}
                 value={pairingInput}
                 onChange={(e) => setPairingInput(e.target.value)}
                 placeholder="http://127.0.0.1:3773/#token=..."
@@ -157,14 +152,14 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
               />
               <Switch
                 placement="end"
-                label="手动指定 T3 Code 地址"
-                description="通常自动识别即可，仅多开或自定义端口时开启"
+                label={tc.manualOriginLabel}
+                description={tc.manualOriginDesc}
                 checked={customOriginEnabled}
                 onChange={(e) => setCustomOriginEnabled(e.target.checked)}
               />
               {customOriginEnabled && (
                 <TextField
-                  label="T3 Code Origin"
+                  label={tc.originLabel}
                   value={customOrigin}
                   onChange={(e) => setCustomOrigin(e.target.value)}
                   placeholder="http://127.0.0.1:3773"
@@ -173,57 +168,50 @@ export function ConnectTab({ status, loading, onReload }: ConnectTabProps) {
             </div>
           </CardContent>
           <CardFooter>
-            <span>凭证仅保存在本机 ~/.t3-reins</span>
+            <span>{tc.credsNote}</span>
             <Button
               loading={pairingBusy}
               style={{ marginInlineStart: "auto" }}
               onClick={() => void handlePair()}
             >
-              立即配对连接
+              {tc.pairSubmit}
             </Button>
           </CardFooter>
         </Card>
       </div>
 
       <VisualStepGuide
-        title="2 步完成配对引导"
-        description="按截图点击一次即可获取配对链接。"
+        locale={locale}
+        title={tc.guideTitle}
+        description={tc.guideDesc}
         steps={[
           {
             id: "step1",
-            label: "复制配对链接",
-            cue: "打开 T3 Code → Settings → Sharing & access → 点击 Create pairing link",
-            imageSrc: "/reins/assets/guides/t3-step1-settings.png",
-            imageAlt: "T3 Code Settings 中点击 Create pairing link 截图",
+            label: tc.guideStep1,
+            cue: tc.guideStep1Cue,
+            imageSrc: guideImagePath("t3-step1-settings", locale),
+            imageAlt: tc.guideStep1Alt,
             action: (
               <a className="reins-link-btn" href="/" target="_blank" rel="noopener">
-                去 T3 Code 打开设置 ↗
+                {tc.guideStep1Action}
               </a>
             ),
           },
           {
             id: "step2",
-            label: "粘贴并连接",
-            cue: "将复制的链接粘贴到上方「配对链接或 Token」框并点击连接",
-            imageSrc: "/reins/assets/guides/t3-step2-paste.png",
-            imageAlt: "T3 Reins 粘贴配对链接完成绑定截图",
+            label: tc.guideStep2,
+            cue: tc.guideStep2Cue,
+            imageSrc: guideImagePath("t3-step2-paste", locale),
+            imageAlt: tc.guideStep2Alt,
           },
         ]}
       />
 
       <Card>
-        <CardHeader
-          title="已同步工作区与引擎"
-          titleAs="h2"
-          description="可直接通过飞书或 Webhook 调度以下项目与 Agent。"
-        />
+        <CardHeader title={tc.syncedTitle} titleAs="h2" description={tc.syncedDesc} />
         <CardContent>
           {projects.length === 0 && providers.length === 0 ? (
-            <EmptyState
-              bare
-              title="暂无已同步的工作区或引擎"
-              text="先启动本机 T3 Code 并完成上方配对，项目与模型会自动同步到这里。"
-            />
+            <EmptyState bare title={tc.emptyTitle} text={tc.emptyText} />
           ) : (
             <div className="reins-stack">
               <div>

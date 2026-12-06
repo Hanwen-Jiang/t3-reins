@@ -33,7 +33,7 @@ describe("setupGuides & AI prompt generators", () => {
     expect(quickPrompt).toContain("--url http://127.0.0.1:19999");
   });
 
-  it("builds complete setup guides payload including Feishu event keys and AI prompts", () => {
+  it("builds complete setup guides payload including Feishu event keys and AI prompts in zh and en", () => {
     const guides = buildSetupGuides({ proxyPort: 18789, hostname: "t3.demo.dev" });
     expect(guides.cloudflare.modes.length).toBeGreaterThanOrEqual(4);
     expect(guides.feishu.steps.length).toBe(4);
@@ -42,5 +42,11 @@ describe("setupGuides & AI prompt generators", () => {
       "card.action.trigger",
     ]);
     expect(buildFeishuAiPrompt({ proxyPort: 18789 })).toContain("im.message.receive_v1");
+
+    const enGuides = buildSetupGuides({ proxyPort: 18789, hostname: "t3.demo.dev", lang: "en" });
+    expect(enGuides.cloudflare.modes.length).toBe(4);
+    expect(enGuides.feishu.steps.length).toBe(4);
+    expect(enGuides.cloudflare.defaultAiPrompt).toContain("t3.demo.dev");
+    expect(enGuides.feishu.defaultAiPrompt).toContain("im.message.receive_v1");
   });
 });

@@ -100,7 +100,7 @@ export function extractPairingInput(rawInput: string): {
       parsed.searchParams.get("pairingToken") ??
       "";
     if (!token.trim()) {
-      throw new Error("配对链接中未找到 token 参数，请从官方 T3 Code 重新复制完整配对链接。");
+      throw new Error("配对链接中未找到 token 参数，请从 T3 Code 重新复制完整配对链接。");
     }
     return {
       origin: parsed.origin,
@@ -327,7 +327,7 @@ export class T3RpcClient implements T3Bridge {
       this.getEffectiveOrigin();
     if (!targetOrigin) {
       throw new Error(
-        "未发现正在运行的官方 T3 Code 服务，且配对参数中不含服务地址。请先打开 T3 Code 桌面端或手动填写服务 Origin。",
+        "未发现正在运行的本地 T3 Code 服务，且配对参数中不含服务地址。请先打开 T3 Code 桌面端或手动填写服务 Origin。",
       );
     }
 
@@ -371,7 +371,7 @@ export class T3RpcClient implements T3Bridge {
       } else {
         const errBody = await tokenRes.text().catch(() => "");
         throw new Error(
-          `配对失败 (HTTP ${tokenRes.status}): ${errBody || "配对链接已过期或已被使用，请在官方 T3 Code 重新生成。"}`,
+          `配对失败 (HTTP ${tokenRes.status}): ${errBody || "配对链接已过期或已被使用，请在 T3 Code 重新生成。"}`,
         );
       }
     }
@@ -398,7 +398,7 @@ export class T3RpcClient implements T3Bridge {
   }> {
     const origin = this.getEffectiveOrigin();
     if (!origin) {
-      throw new Error("未连接到官方 T3 Code 服务，无法签发手机 App 配对链接。");
+      throw new Error("未连接到本地 T3 Code 服务，无法签发手机端配对链接。");
     }
     const token = this.getStoredAccessToken();
     const headers: Record<string, string> = {
@@ -513,7 +513,7 @@ export class T3RpcClient implements T3Bridge {
   private async doConnect(): Promise<void> {
     const origin = this.getEffectiveOrigin();
     if (!origin) {
-      this.lastError = "未检测到本地官方 T3 Code 服务";
+      this.lastError = "未检测到本地 T3 Code 服务";
       return;
     }
 
@@ -531,7 +531,7 @@ export class T3RpcClient implements T3Bridge {
     if (!sessionCheck.authenticated) {
       this.lastError = token
         ? "已保存的 T3 Code 凭据已失效或被撤销，请重新配对。"
-        : "已发现官方 T3 Code 服务，等待输入配对链接 (Pairing URL)。";
+        : "已发现本地 T3 Code 服务，等待输入配对链接 (Pairing URL)。";
       return;
     }
 
@@ -678,7 +678,7 @@ export class T3RpcClient implements T3Bridge {
       await this.connectOnce();
     }
     if (!this.connected || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      throw new Error(this.lastError ?? "尚未连接到官方 T3 Code，请先在控制面板完成配对。");
+      throw new Error(this.lastError ?? "尚未连接到 T3 Code，请先在控制面板完成配对。");
     }
     const id = String(++this.seq);
     return await new Promise<T>((resolve, reject) => {
@@ -870,7 +870,7 @@ export class T3RpcClient implements T3Bridge {
       await this.connectOnce().catch(() => {});
     }
     if (!this.connected) {
-      throw new Error(this.lastError ?? "尚未连接到官方 T3 Code，请先启动 T3 Code 并完成配对。");
+      throw new Error(this.lastError ?? "尚未连接到 T3 Code，请先启动 T3 Code 并完成配对。");
     }
     if (this.shellSnapshotLoaded) return;
     await new Promise<void>((resolve, reject) => {
@@ -883,7 +883,7 @@ export class T3RpcClient implements T3Bridge {
         if (this.shellSnapshotLoaded) {
           resolve();
         } else {
-          reject(new Error(`等待官方 T3 Code 初始项目快照超时 (${timeoutMs}ms)`));
+          reject(new Error(`等待 T3 Code 初始项目快照超时 (${timeoutMs}ms)`));
         }
       }, timeoutMs);
       this.shellReadyWaiters.push(onReady);
@@ -931,7 +931,7 @@ export class T3RpcClient implements T3Bridge {
   async resolveProject(projectIdOrName?: string | null): Promise<T3ProjectSummary> {
     const projects = await this.listProjects();
     if (projects.length === 0) {
-      throw new Error("官方 T3 Code 中还没有项目，请先在 T3 Code 里打开或添加一个项目。");
+      throw new Error("T3 Code 中还没有项目，请先在 T3 Code 里打开或添加一个项目。");
     }
     const query = (projectIdOrName ?? "").trim();
     if (!query) return projects[0]!;
@@ -975,7 +975,7 @@ export class T3RpcClient implements T3Bridge {
     const enabled = providers.filter((p) => p.enabled && p.installed);
     const pool = enabled.length > 0 ? enabled : providers.filter((p) => p.enabled);
     if (pool.length === 0) {
-      throw new Error("官方 T3 Code 中没有可用的已启用 Provider（例如 Codex / Claude Code）。");
+      throw new Error("T3 Code 中没有可用的已启用 Provider（例如 Codex / Claude Code）。");
     }
 
     const rawTarget = (input.requestedHarness ?? "").trim();
