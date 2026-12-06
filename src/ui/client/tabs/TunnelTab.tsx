@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control-clean";
 import { Select, type SelectOption } from "@/components/ui/select-clean";
 import { Switch } from "@/components/ui/switch-clean";
 import { TextField } from "@/components/ui/text-field-clean";
-import { apiJson } from "../api";
+import { apiJson, copyText } from "../api";
 import { toast } from "../components/ToastHost";
 import { VisualStepGuide, type GuideStepItem } from "../components/VisualStepGuide";
 import { UI_TEXT, guideImagePath, type Locale } from "../i18n";
@@ -18,13 +18,23 @@ export interface TunnelTabProps {
   readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
   readonly guides: SetupGuidesResponse | null;
+  readonly guideOpen: boolean;
+  readonly onGuideOpenChange: (open: boolean) => void;
   readonly onReload: () => Promise<void>;
 }
 
-export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) {
+export function TunnelTab({
+  locale,
+  status,
+  guides,
+  guideOpen,
+  onGuideOpenChange,
+  onReload,
+}: TunnelTabProps) {
   const tun = status?.tunnel;
   const ak = status?.accessKey;
   const tt = UI_TEXT[locale].tunnel;
+  const tb = UI_TEXT[locale].toolbar;
   const cancelLabel = UI_TEXT[locale].connect.cancel;
   const suggestedHost = tun?.suggestedHostname || "t3-macbook-air.your-domain.com";
 
@@ -243,6 +253,30 @@ export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) 
 
   return (
     <div className="reins-stack">
+      {tun?.status === "running" && tun.publicUrl && (
+        <div className="reins-live-banner">
+          <div className="reins-live-banner-left">
+            <span className="reins-led" data-state="ok" />
+            <Badge tone="success" size="sm">
+              {tt.liveBannerBadge}
+            </Badge>
+            <span className="reins-live-url reins-selectable">{tun.publicUrl}</span>
+          </div>
+          <div className="reins-row">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void copyText(tun.publicUrl || "").then(() => toast.success(tb.copiedUrl))}
+            >
+              {tb.copyUrl}
+            </Button>
+            <a className="reins-link-btn" href={tun.publicUrl} target="_blank" rel="noopener">
+              {tb.openPublic}
+            </a>
+          </div>
+        </div>
+      )}
+
       <div className="reins-grid-2">
         <Card>
           <CardHeader
@@ -424,6 +458,8 @@ export function TunnelTab({ locale, status, guides, onReload }: TunnelTabProps) 
         locale={locale}
         title={tt.guideTitle}
         description={tt.guideDesc}
+        open={guideOpen}
+        onOpenChange={onGuideOpenChange}
         topControls={
           <div style={{ marginTop: 10 }}>
             <SegmentedControl

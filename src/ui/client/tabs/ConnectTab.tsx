@@ -17,10 +17,19 @@ export interface ConnectTabProps {
   readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
   readonly loading: boolean;
+  readonly guideOpen: boolean;
+  readonly onGuideOpenChange: (open: boolean) => void;
   readonly onReload: () => Promise<void>;
 }
 
-export function ConnectTab({ locale, status, loading, onReload }: ConnectTabProps) {
+export function ConnectTab({
+  locale,
+  status,
+  loading,
+  guideOpen,
+  onGuideOpenChange,
+  onReload,
+}: ConnectTabProps) {
   const [pairingInput, setPairingInput] = useState("");
   const [customOriginEnabled, setCustomOriginEnabled] = useState(false);
   const [customOrigin, setCustomOrigin] = useState("");
@@ -102,7 +111,7 @@ export function ConnectTab({ locale, status, loading, onReload }: ConnectTabProp
               <div className="reins-kv-grid">
                 <div className="reins-kv-box">
                   <span className="reins-kv-label">{tc.versionPid}</span>
-                  <span className="reins-kv-val">
+                  <span className="reins-kv-val reins-mono">
                     {t3?.serverVersion ? `v${t3.serverVersion}` : "—"} · PID {t3?.pid ?? "—"}
                   </span>
                 </div>
@@ -184,6 +193,8 @@ export function ConnectTab({ locale, status, loading, onReload }: ConnectTabProp
         locale={locale}
         title={tc.guideTitle}
         description={tc.guideDesc}
+        open={guideOpen}
+        onOpenChange={onGuideOpenChange}
         steps={[
           {
             id: "step1",
@@ -213,34 +224,47 @@ export function ConnectTab({ locale, status, loading, onReload }: ConnectTabProp
           {projects.length === 0 && providers.length === 0 ? (
             <EmptyState bare title={tc.emptyTitle} text={tc.emptyText} />
           ) : (
-            <div className="reins-stack">
-              <div>
-                <div className="reins-kv-label" style={{ marginBottom: 8 }}>
-                  Projects ({projects.length})
+            <div className="reins-grid-2">
+              <div className="reins-stack" style={{ gap: 8 }}>
+                <div className="reins-kv-label">
+                  {tc.workspacesHeading} ({projects.length})
                 </div>
-                <div className="reins-chip-row">
+                <div className="reins-native-list">
                   {projects.map((p) => (
-                    <Badge key={p.projectId} size="md" dot>
-                      {p.title} · {p.workspaceRoot}
-                    </Badge>
+                    <div key={p.projectId} className="reins-native-row">
+                      <div className="reins-native-row-main">
+                        <span className="reins-led" data-state="ok" />
+                        <span className="reins-native-row-title">{p.title}</span>
+                      </div>
+                      <span className="reins-native-row-path" title={p.workspaceRoot}>
+                        {p.workspaceRoot}
+                      </span>
+                    </div>
                   ))}
                 </div>
               </div>
-              <div>
-                <div className="reins-kv-label" style={{ marginBottom: 8 }}>
-                  Harnesses / Providers ({providers.length})
+
+              <div className="reins-stack" style={{ gap: 8 }}>
+                <div className="reins-kv-label">
+                  {tc.harnessesHeading} ({providers.length})
                 </div>
-                <div className="reins-chip-row">
-                  {providers.map((p) => (
-                    <Badge
-                      key={p.instanceId}
-                      size="md"
-                      tone={p.status === "ready" ? "success" : "neutral"}
-                      dot
-                    >
-                      {p.displayName || p.instanceId} ({p.status})
-                    </Badge>
-                  ))}
+                <div className="reins-native-list">
+                  {providers.map((p) => {
+                    const ready = p.status === "ready";
+                    return (
+                      <div key={p.instanceId} className="reins-native-row">
+                        <div className="reins-native-row-main">
+                          <span className="reins-led" data-state={ready ? "ok" : "off"} />
+                          <span className="reins-native-row-title">
+                            {p.displayName || p.instanceId}
+                          </span>
+                        </div>
+                        <Badge tone={ready ? "success" : "neutral"} size="sm">
+                          {p.status}
+                        </Badge>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

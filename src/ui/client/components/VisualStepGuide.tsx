@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button-clean";
 import { Card, CardContent, CardHeader } from "@/components/ui/card-clean";
 import { Dialog } from "@/components/ui/dialog-clean";
 import { SegmentedControl } from "@/components/ui/segmented-control-clean";
@@ -17,16 +18,28 @@ export interface VisualStepGuideProps {
   readonly locale: Locale;
   readonly title: string;
   readonly description?: string;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly headerAction?: ReactNode;
   readonly topControls?: ReactNode;
   readonly steps: ReadonlyArray<GuideStepItem>;
   readonly footer?: ReactNode;
 }
 
+function BookGuideIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+    </svg>
+  );
+}
+
 export function VisualStepGuide({
   locale,
   title,
   description,
+  open = true,
+  onOpenChange,
   headerAction,
   topControls,
   steps,
@@ -51,6 +64,27 @@ export function VisualStepGuide({
 
   if (!active) return null;
 
+  if (!open) {
+    return (
+      <div className="reins-guide-bar">
+        <div className="reins-guide-bar-left">
+          <span className="reins-guide-bar-icon">
+            <BookGuideIcon />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div className="reins-guide-bar-title">{title}</div>
+            <div className="reins-guide-bar-hint">{t.collapsedHint}</div>
+          </div>
+        </div>
+        {onOpenChange && (
+          <Button variant="secondary" size="sm" onClick={() => onOpenChange(true)}>
+            {t.expandBtn}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   const displayWidth = imgNaturalWidth
     ? imgNaturalWidth >= 1400
       ? Math.min(920, Math.round(imgNaturalWidth / 2.6))
@@ -59,7 +93,21 @@ export function VisualStepGuide({
 
   return (
     <Card>
-      <CardHeader title={title} titleAs="h2" description={description} action={headerAction}>
+      <CardHeader
+        title={title}
+        titleAs="h2"
+        description={description}
+        action={
+          <div className="reins-row">
+            {headerAction}
+            {onOpenChange && (
+              <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+                {t.collapseBtn}
+              </Button>
+            )}
+          </div>
+        }
+      >
         {topControls}
       </CardHeader>
       <CardContent>

@@ -1,6 +1,6 @@
 [package]
 name = "t3-reins-desktop"
-version = "0.2.0"
+version = "0.2.1"
 description = "T3 Reins SuperAgent Control Plane Desktop & Tray Client"
 authors = ["Hanwen Jiang"]
 license = "MIT"

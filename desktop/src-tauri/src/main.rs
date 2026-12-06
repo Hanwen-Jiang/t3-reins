@@ -174,12 +174,16 @@ fn show_console_window(app: &AppHandle) {
         let _ = win.show();
         let _ = win.set_focus();
     } else if let Ok(target) = CONSOLE_URL.parse::<tauri::Url>() {
-        let _ = tauri::WebviewWindowBuilder::new(app, "main", WebviewUrl::External(target))
-            .title("T3 Reins · SuperAgent Control Plane")
-            .inner_size(1280.0, 860.0)
-            .min_inner_size(960.0, 640.0)
-            .center()
-            .build();
+        let builder = tauri::WebviewWindowBuilder::new(app, "main", WebviewUrl::External(target))
+            .title("T3 Reins")
+            .inner_size(1180.0, 780.0)
+            .min_inner_size(900.0, 620.0)
+            .center();
+        #[cfg(target_os = "macos")]
+        let builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+        let _ = builder.build();
     }
 }
 

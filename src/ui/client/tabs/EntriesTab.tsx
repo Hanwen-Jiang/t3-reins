@@ -30,6 +30,8 @@ export interface EntriesTabProps {
   readonly providers: ProviderSummary[];
   readonly entries: EntryItem[];
   readonly guides: SetupGuidesResponse | null;
+  readonly guideOpen: boolean;
+  readonly onGuideOpenChange: (open: boolean) => void;
   readonly onReload: () => Promise<void>;
 }
 
@@ -42,6 +44,8 @@ export function EntriesTab({
   providers,
   entries,
   guides,
+  guideOpen,
+  onGuideOpenChange,
   onReload,
 }: EntriesTabProps) {
   const te = UI_TEXT[locale].entries;
@@ -310,12 +314,133 @@ export function EntriesTab({
   -H "Content-Type: application/json" \\
   -d '{"id":"run_42","event":"ci_failed","source":"github-actions","title":"Typecheck failed"}'`;
 
+  const configuredListCard = (
+    <Card>
+      <CardHeader
+        title={te.listTitle}
+        titleAs="h2"
+        description={te.listDesc}
+        action={entries.length > 0 ? <Badge size="sm">{entries.length}</Badge> : undefined}
+      />
+      <CardContent>
+        {entries.length === 0 ? (
+          <EmptyState bare title={te.emptyTitle} text={te.emptyText} />
+        ) : (
+          <div>
+            {entries.map((entry, idx) => {
+              const st = entry.runtimeStatus || (entry.enabled ? "enabled" : "stopped");
+              const isLive = st === "ws_connected" || st === "running" || entry.enabled;
+              return (
+                <Fragment key={entry.id}>
+                  {idx > 0 && <Separator />}
+                  <div className="reins-list-item">
+                    <div className="reins-stack" style={{ gap: 6, flex: 1, minWidth: 200 }}>
+                      <div className="reins-row">
+                        <span className="reins-led" data-state={isLive ? "ok" : "off"} />
+                        <strong style={{ fontSize: 13.5 }}>{entry.name}</strong>
+                        <Badge>{entry.kind}</Badge>
+                        <Badge tone={isLive ? "success" : "neutral"} live={st === "ws_connected"} dot={!isLive}>
+                          {st}
+                        </Badge>
+                      </div>
+                      <TextField readOnly copyable size="sm" value={entry.webhookUrl} aria-label="Webhook URL" />
+                    </div>
+                    <div className="reins-row">
+                      <Button
+                        size="sm"
+                        variant={entry.enabled ? "secondary" : "primary"}
+                        onClick={() => void toggleEntry(entry)}
+                      >
+                        {entry.enabled ? te.stop : te.start}
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => void openInspect(entry)}>
+                        {te.inspectBtn}
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(entry)}>
+                        {te.deleteBtn}
+                      </Button>
+                    </div>
+                  </div>
+                </Fragment>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const createEntryCard = (
+    <Card>
+      <CardHeader title={te.newTitle} titleAs="h2" description={te.newDesc} />
+      <CardContent>
+        <div className="reins-stack">
+          <Select label={te.kindLabel} options={kindOptions} value={kind || null} onChange={setKind} />
+          <TextField
+            label={te.nameLabel}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={te.namePlaceholder}
+          />
+          <Select label={te.projectLabel} options={projectOptions} value={projectId} onChange={setProjectId} />
+          <Select label={te.providerLabel} options={providerOptions} value={providerId} onChange={setProviderId} />
+          <TextField
+            label={te.modelLabel}
+            optional={te.modelOptional}
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder={te.modelPlaceholder}
+          />
+          {activeSchema?.fields.map((f) => {
+            const val = dynConfig[f.name] ?? "";
+            if (f.type === "select") {
+              return (
+                <Select
+                  key={f.name}
+                  label={f.label}
+                  hint={f.help}
+                  options={(f.options || []).map((o) => ({ value: o, label: o }))}
+                  value={String(val)}
+                  onChange={(next) => setDynConfig((prev) => ({ ...prev, [f.name]: next }))}
+                />
+              );
+            }
+            return (
+              <TextField
+                key={f.name}
+                label={f.label}
+                hint={f.help}
+                type={f.type === "password" ? "password" : f.type === "number" ? "number" : "text"}
+                placeholder={f.placeholder}
+                value={String(val)}
+                onChange={(e) => setDynConfig((prev) => ({ ...prev, [f.name]: e.target.value }))}
+              />
+            );
+          })}
+          {createdSecret && <TextField label={te.webhookSecretLabel} readOnly copyable value={createdSecret} />}
+        </div>
+      </CardContent>
+      <CardFooter>
+        <span>{te.secretNote}</span>
+        <Button
+          loading={creating}
+          style={{ marginInlineStart: "auto" }}
+          onClick={() => void handleCreate()}
+        >
+          {te.createBtn}
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+
   return (
     <div className="reins-stack">
       <VisualStepGuide
         locale={locale}
         title={te.guideTitle}
         description={te.guideDesc}
+        open={guideOpen}
+        onOpenChange={onGuideOpenChange}
         topControls={
           <div style={{ marginTop: 10 }}>
             <SegmentedControl
@@ -350,114 +475,17 @@ export function EntriesTab({
       />
 
       <div className="reins-grid-2">
-        <Card>
-          <CardHeader title={te.newTitle} titleAs="h2" description={te.newDesc} />
-          <CardContent>
-            <div className="reins-stack">
-              <Select label={te.kindLabel} options={kindOptions} value={kind || null} onChange={setKind} />
-              <TextField
-                label={te.nameLabel}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={te.namePlaceholder}
-              />
-              <Select label={te.projectLabel} options={projectOptions} value={projectId} onChange={setProjectId} />
-              <Select label={te.providerLabel} options={providerOptions} value={providerId} onChange={setProviderId} />
-              <TextField
-                label={te.modelLabel}
-                optional={te.modelOptional}
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder={te.modelPlaceholder}
-              />
-              {activeSchema?.fields.map((f) => {
-                const val = dynConfig[f.name] ?? "";
-                if (f.type === "select") {
-                  return (
-                    <Select
-                      key={f.name}
-                      label={f.label}
-                      hint={f.help}
-                      options={(f.options || []).map((o) => ({ value: o, label: o }))}
-                      value={String(val)}
-                      onChange={(next) => setDynConfig((prev) => ({ ...prev, [f.name]: next }))}
-                    />
-                  );
-                }
-                return (
-                  <TextField
-                    key={f.name}
-                    label={f.label}
-                    hint={f.help}
-                    type={f.type === "password" ? "password" : f.type === "number" ? "number" : "text"}
-                    placeholder={f.placeholder}
-                    value={String(val)}
-                    onChange={(e) => setDynConfig((prev) => ({ ...prev, [f.name]: e.target.value }))}
-                  />
-                );
-              })}
-              {createdSecret && <TextField label={te.webhookSecretLabel} readOnly copyable value={createdSecret} />}
-            </div>
-          </CardContent>
-          <CardFooter>
-            <span>{te.secretNote}</span>
-            <Button
-              loading={creating}
-              style={{ marginInlineStart: "auto" }}
-              onClick={() => void handleCreate()}
-            >
-              {te.createBtn}
-            </Button>
-          </CardFooter>
-        </Card>
-
-        <Card>
-          <CardHeader title={te.listTitle} titleAs="h2" description={te.listDesc} />
-          <CardContent>
-            {entries.length === 0 ? (
-              <EmptyState bare title={te.emptyTitle} text={te.emptyText} />
-            ) : (
-              <div>
-                {entries.map((entry, idx) => {
-                  const st = entry.runtimeStatus || (entry.enabled ? "enabled" : "stopped");
-                  const isLive = st === "ws_connected" || st === "running" || entry.enabled;
-                  return (
-                    <Fragment key={entry.id}>
-                      {idx > 0 && <Separator />}
-                      <div className="reins-list-item">
-                        <div className="reins-stack" style={{ gap: 6, flex: 1, minWidth: 200 }}>
-                          <div className="reins-row">
-                            <strong style={{ fontSize: 14 }}>{entry.name}</strong>
-                            <Badge>{entry.kind}</Badge>
-                            <Badge tone={isLive ? "success" : "neutral"} live={st === "ws_connected"} dot={!isLive}>
-                              {st}
-                            </Badge>
-                          </div>
-                          <TextField readOnly copyable size="sm" value={entry.webhookUrl} aria-label="Webhook URL" />
-                        </div>
-                        <div className="reins-row">
-                          <Button
-                            size="sm"
-                            variant={entry.enabled ? "secondary" : "primary"}
-                            onClick={() => void toggleEntry(entry)}
-                          >
-                            {entry.enabled ? te.stop : te.start}
-                          </Button>
-                          <Button size="sm" variant="secondary" onClick={() => void openInspect(entry)}>
-                            {te.inspectBtn}
-                          </Button>
-                          <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(entry)}>
-                            {te.deleteBtn}
-                          </Button>
-                        </div>
-                      </div>
-                    </Fragment>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {entries.length > 0 ? (
+          <>
+            {configuredListCard}
+            {createEntryCard}
+          </>
+        ) : (
+          <>
+            {createEntryCard}
+            {configuredListCard}
+          </>
+        )}
       </div>
 
       <AlertDialog

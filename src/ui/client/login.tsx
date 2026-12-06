@@ -68,6 +68,29 @@ function LoginApp() {
 
   return (
     <div className="reins-login-page">
+      <div className="reins-login-topbar">
+        <SegmentedControl
+          aria-label="Language"
+          size="sm"
+          value={locale}
+          onChange={(v) => setLocale(v as Locale)}
+          options={[
+            { value: "en", label: "EN" },
+            { value: "zh", label: "中文" },
+          ]}
+        />
+        <SegmentedControl
+          aria-label="Theme"
+          size="sm"
+          value={theme}
+          onChange={(v) => setTheme(v as "light" | "dark")}
+          options={[
+            { value: "light", label: t.light },
+            { value: "dark", label: t.dark },
+          ]}
+        />
+      </div>
+
       <div className="reins-login-wrap">
         <Card>
           <CardHeader
@@ -75,32 +98,8 @@ function LoginApp() {
             titleAs="h2"
             description={tl.desc}
             icon={<span className="reins-brand-mark">T3</span>}
-            action={
-              <div className="reins-row">
-                <SegmentedControl
-                  aria-label="Language"
-                  size="sm"
-                  value={locale}
-                  onChange={(v) => setLocale(v as Locale)}
-                  options={[
-                    { value: "en", label: "EN" },
-                    { value: "zh", label: "中文" },
-                  ]}
-                />
-                <SegmentedControl
-                  aria-label="Theme"
-                  size="sm"
-                  value={theme}
-                  onChange={(v) => setTheme(v as "light" | "dark")}
-                  options={[
-                    { value: "light", label: t.light },
-                    { value: "dark", label: t.dark },
-                  ]}
-                />
-              </div>
-            }
           >
-            <div className="reins-row">
+            <div className="reins-row" style={{ marginTop: 6 }}>
               <Badge tone="info" dot>
                 {tl.gateBadge}
               </Badge>
@@ -130,7 +129,7 @@ function LoginApp() {
           </CardContent>
           <CardFooter>
             <span>{tl.footLeft}</span>
-            <a href="/reins" style={{ marginInlineStart: "auto", color: "var(--aui-primary)" }}>
+            <a href="/reins" style={{ marginInlineStart: "auto", color: "var(--aui-primary)", textDecoration: "none", fontWeight: 550 }}>
               {tl.footLink}
             </a>
           </CardFooter>

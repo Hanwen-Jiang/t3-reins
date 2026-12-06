@@ -109,21 +109,21 @@ export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps)
           <div className="reins-kv-grid">
             <div className="reins-kv-box">
               <span className="reins-kv-label">{td.proxyLabel}</span>
-              <span className="reins-kv-val">{status?.proxyOrigin || "—"}</span>
+              <span className="reins-kv-val reins-mono">{status?.proxyOrigin || "—"}</span>
               <Badge tone="success" dot style={{ alignSelf: "flex-start" }}>
                 {td.proxyOnline}
               </Badge>
             </div>
             <div className="reins-kv-box">
               <span className="reins-kv-label">{td.rpcLabel}</span>
-              <span className="reins-kv-val">{status?.t3.effectiveOrigin || td.rpcMissing}</span>
+              <span className="reins-kv-val reins-mono">{status?.t3.effectiveOrigin || td.rpcMissing}</span>
               <Badge tone={status?.t3.connected ? "success" : "warning"} dot style={{ alignSelf: "flex-start" }}>
                 {status?.t3.connected ? td.rpcConnected : td.rpcDisconnected}
               </Badge>
             </div>
             <div className="reins-kv-box">
               <span className="reins-kv-label">{td.tunnelLabel}</span>
-              <span className="reins-kv-val">{status?.tunnel.publicUrl || td.tunnelLocalOnly}</span>
+              <span className="reins-kv-val reins-mono">{status?.tunnel.publicUrl || td.tunnelLocalOnly}</span>
               <Badge
                 tone={status?.tunnel.status === "running" ? "success" : "neutral"}
                 dot
@@ -166,21 +166,21 @@ export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps)
             <div className="reins-kv-grid">
               <div className="reins-kv-box">
                 <span className="reins-kv-label">{td.svcManager}</span>
-                <span className="reins-kv-val">{svc?.manager || "—"}</span>
+                <span className="reins-kv-val reins-mono">{svc?.manager || "—"}</span>
               </div>
               <div className="reins-kv-box">
                 <span className="reins-kv-label">{td.svcPid}</span>
-                <span className="reins-kv-val">{svc?.pid ?? "—"}</span>
+                <span className="reins-kv-val reins-mono">{svc?.pid ?? "—"}</span>
               </div>
               <div className="reins-kv-box">
                 <span className="reins-kv-label">{td.svcCli}</span>
-                <span className="reins-kv-val">{svc?.cliInstalled ? svc.cliPath : td.svcCliMissing}</span>
+                <span className="reins-kv-val reins-mono">{svc?.cliInstalled ? svc.cliPath : td.svcCliMissing}</span>
               </div>
             </div>
             <CodeBlock
               language="bash"
               filename="daemon-logs"
-              maxHeight={260}
+              maxHeight={300}
               code={logsText}
               onCopy={() => toast.success(td.logsCopied)}
             />
