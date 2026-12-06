@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   buildLaunchdPlist,
   buildSystemdUnit,
+  buildWindowsCliCmd,
+  buildWindowsHiddenVbs,
+  buildWindowsRunnerPs1,
   DaemonServiceManager,
   LAUNCHD_LABEL,
 } from "../src/service/daemon.ts";
@@ -91,5 +94,39 @@ describe("DaemonServiceManager & unit builders", () => {
       expect(match?.[1]).toBeTruthy();
       expect(() => new Function(match![1]!)).not.toThrow();
     }
+  });
+
+  it("renders valid Windows runner.ps1, launch-hidden.vbs, and t3-reins.cmd wrappers", () => {
+    const ps1 = buildWindowsRunnerPs1(
+      {
+        nodePath: "C:\\Program Files\\nodejs\\node.exe",
+        cliPath: "C:\\Users\\demo\\.t3-reins-app\\src\\cli.ts",
+        workingDirectory: "C:\\Users\\demo\\.t3-reins-app",
+        port: 18789,
+        host: "127.0.0.1",
+        dataDir: "C:\\Users\\demo\\.t3-reins",
+        logOutPath: "C:\\Users\\demo\\.t3-reins\\logs\\stdout.log",
+        logErrPath: "C:\\Users\\demo\\.t3-reins\\logs\\stderr.log",
+        homeDir: "C:\\Users\\demo",
+        pathEnv: "C:\\Program Files\\nodejs;C:\\Windows\\System32",
+      },
+      "C:\\Users\\demo\\.t3-reins\\service\\daemon.pid",
+      "C:\\Users\\demo\\.t3-reins\\service\\stop.flag",
+    );
+    expect(ps1).toContain("Start-Process -FilePath $nodePath");
+    expect(ps1).toContain("'--experimental-strip-types'");
+    expect(ps1).toContain("Set-Content -LiteralPath $pidFile");
+
+    const vbs = buildWindowsHiddenVbs("C:\\Users\\demo\\.t3-reins\\service\\runner.ps1");
+    expect(vbs).toContain("WScript.Shell");
+    expect(vbs).toContain("powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass");
+
+    const cmd = buildWindowsCliCmd(
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\demo\\.t3-reins-app\\bin\\t3-reins.mjs",
+    );
+    expect(cmd).toContain("@echo off");
+    expect(cmd).toContain("--experimental-strip-types");
+    expect(cmd).toContain("%*");
   });
 });

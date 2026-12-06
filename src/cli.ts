@@ -10,6 +10,7 @@ import { ReinsProxyServer } from "./proxy.ts";
 import { DaemonServiceManager } from "./service/daemon.ts";
 import { ReinsStore } from "./store.ts";
 import { T3RpcClient } from "./t3Client.ts";
+import { runTui } from "./tui/app.ts";
 import { CloudflareTunnelManager } from "./tunnel/cloudflared.ts";
 
 const __dirname = NodePath.dirname(NodeUrl.fileURLToPath(import.meta.url));
@@ -29,6 +30,8 @@ interface CliOptions {
   readonly projectsOnly: boolean;
   readonly archiveOnly: boolean;
   readonly dryRun: boolean;
+  readonly once: boolean;
+  readonly lang: "en" | "zh" | null;
   readonly positionals: string[];
 }
 
@@ -52,6 +55,8 @@ function parseCliArgs(argv: string[]): CliOptions {
   let projectsOnly = false;
   let archiveOnly = false;
   let dryRun = false;
+  let once = false;
+  let lang: "en" | "zh" | null = null;
   const positionals: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -80,6 +85,11 @@ function parseCliArgs(argv: string[]): CliOptions {
       archiveOnly = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--once") {
+      once = true;
+    } else if (arg === "--lang" && argv[i + 1]) {
+      const next = argv[++i]!.trim().toLowerCase();
+      if (next === "en" || next === "zh") lang = next;
     } else if (arg === "--no-open") {
       noOpen = true;
     } else {
@@ -101,6 +111,8 @@ function parseCliArgs(argv: string[]): CliOptions {
     projectsOnly,
     archiveOnly,
     dryRun,
+    once,
+    lang,
     positionals,
   };
 }
@@ -111,7 +123,8 @@ T3 Reins — SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunne
 
 用法:
   t3-reins [start] [选项]        启动 SuperAgent 控制面、代理网关与多渠道接入引擎 (默认端口 18789)
-  t3-reins service install       安装系统级常驻后台服务 (launchd/systemd) 并全局安装 CLI
+  t3-reins tui [选项]            打开交互式终端 TUI 控制台 (SSH / 无浏览器环境适用，支持 --once / --lang)
+  t3-reins service install       安装系统级常驻后台服务 (launchd/systemd/schtasks) 并安装全局 CLI
   t3-reins service status        查看后台常驻服务运行状态与全局命令路径
   t3-reins service restart       重启后台常驻服务
   t3-reins service uninstall     停止并卸载后台常驻服务
@@ -134,6 +147,8 @@ T3 Reins — SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunne
   --projects-only           仅迁移工作区项目到 T3 Code，不导出历史归档
   --archive-only            仅导出 Markdown 对话归档，不连接 T3 Code 创建项目
   --dry-run                 仅预演统计，不创建项目也不写归档文件
+  --once                    仅打印一次 TUI 画面快照并退出
+  --lang <en|zh>            指定 TUI 语言 (en 或 zh)
   --no-open                 启动时不自动打开浏览器
 `);
 }
@@ -143,6 +158,11 @@ function tryOpenBrowser(url: string): void {
     NodeChildProcess.spawn("open", [url], { stdio: "ignore", detached: true }).unref();
   } else if (process.platform === "linux") {
     NodeChildProcess.spawn("xdg-open", [url], { stdio: "ignore", detached: true }).unref();
+  } else if (process.platform === "win32") {
+    NodeChildProcess.spawn("cmd", ["/c", "start", "", url], {
+      stdio: "ignore",
+      detached: true,
+    }).unref();
   }
 }
 
@@ -152,6 +172,62 @@ async function main(): Promise<void> {
 
   if (cmd === "--help" || cmd === "-h" || cmd === "help") {
     printHelp();
+    return;
+  }
+
+  if (cmd === "tui" || cmd === "ui") {
+    const targetPort = opts.port || 18789;
+    await runTui({
+      host: opts.host,
+      port: targetPort,
+      once: opts.once,
+      lang: opts.lang,
+      startEmbedded: async () => {
+        const dbPath = NodePath.join(opts.dataDir, "state.sqlite");
+        const store = new ReinsStore(dbPath, opts.dataDir);
+        const t3Client = new T3RpcClient({
+          store,
+          explicitOrigin: opts.t3Origin,
+          t3HomeDir: opts.t3Home,
+        });
+        const tunnel = new CloudflareTunnelManager({
+          store,
+          dataDir: opts.dataDir,
+          localPort: targetPort,
+        });
+        const accessKey = new AccessKeyService(store);
+        const entries = new EntryService(store, t3Client);
+        const daemon = new DaemonServiceManager({
+          projectRoot: PROJECT_ROOT,
+          dataDir: opts.dataDir,
+          defaultPort: targetPort,
+          defaultHost: opts.host,
+        });
+        const proxy = new ReinsProxyServer({
+          host: opts.host,
+          port: opts.port,
+          t3Client,
+          tunnel,
+          accessKey,
+          entries,
+          daemon,
+        });
+        const actualPort = await proxy.listen();
+        await t3Client.start();
+        await entries.start();
+        await tunnel.autoStartIfConfigured();
+        return {
+          origin: `http://${opts.host}:${actualPort}`,
+          stop: async () => {
+            await tunnel.stop().catch(() => {});
+            entries.stop();
+            t3Client.stop();
+            await proxy.close().catch(() => {});
+            store.close();
+          },
+        };
+      },
+    });
     return;
   }
 

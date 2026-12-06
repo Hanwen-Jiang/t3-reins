@@ -5,8 +5,9 @@ import * as NodePath from "node:path";
 
 export const LAUNCHD_LABEL = "io.t3reins.agent";
 export const SYSTEMD_UNIT_NAME = "t3-reins.service";
+export const WINDOWS_TASK_NAME = "T3ReinsAgent";
 
-export type DaemonPlatformManager = "launchd" | "systemd" | "unsupported";
+export type DaemonPlatformManager = "launchd" | "systemd" | "schtasks" | "unsupported";
 
 export interface DaemonUnitBuildOptions {
   readonly label?: string;
@@ -61,6 +62,67 @@ function xmlEscape(raw: string): string {
 function systemdQuote(raw: string): string {
   if (/^[a-zA-Z0-9_./:=+-]+$/.test(raw)) return raw;
   return `"${raw.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+function psSingleQuote(raw: string): string {
+  return `'${raw.replace(/'/g, "''")}'`;
+}
+
+export function buildWindowsRunnerPs1(
+  options: DaemonUnitBuildOptions,
+  pidFilePath: string,
+  stopFlagPath: string,
+): string {
+  const argsList = buildProgramArgs(options)
+    .slice(1)
+    .map(psSingleQuote)
+    .join(", ");
+  return `$ErrorActionPreference = 'Continue'
+$env:HOME = ${psSingleQuote(options.homeDir)}
+$env:USERPROFILE = ${psSingleQuote(options.homeDir)}
+$env:PATH = ${psSingleQuote(options.pathEnv)}
+$nodePath = ${psSingleQuote(options.nodePath)}
+$workDir = ${psSingleQuote(options.workingDirectory)}
+$logOut = ${psSingleQuote(options.logOutPath)}
+$logErr = ${psSingleQuote(options.logErrPath)}
+$pidFile = ${psSingleQuote(pidFilePath)}
+$stopFlag = ${psSingleQuote(stopFlagPath)}
+$nodeArgs = @(${argsList})
+
+Set-Location -LiteralPath $workDir
+while (-not (Test-Path -LiteralPath $stopFlag)) {
+  $proc = Start-Process -FilePath $nodePath -ArgumentList $nodeArgs -WorkingDirectory $workDir -RedirectStandardOutput $logOut -RedirectStandardError $logErr -WindowStyle Hidden -PassThru
+  if ($proc) {
+    Set-Content -LiteralPath $pidFile -Value $proc.Id -Encoding ASCII
+    try {
+      Wait-Process -Id $proc.Id -ErrorAction SilentlyContinue
+    } catch {}
+    Remove-Item -LiteralPath $pidFile -ErrorAction SilentlyContinue
+  }
+  if (Test-Path -LiteralPath $stopFlag) { break }
+  Start-Sleep -Seconds 3
+}
+`;
+}
+
+export function buildWindowsHiddenVbs(ps1Path: string): string {
+  const escaped = ps1Path.replace(/"/g, '""');
+  return `CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File """ & "${escaped}" & """", 0, False\r\n`;
+}
+
+export function buildWindowsCliCmd(nodePath: string, binSourcePath: string): string {
+  return `@echo off\r\n"${nodePath}" --no-warnings --experimental-strip-types "${binSourcePath}" %*\r\n`;
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    return code === "EPERM";
+  }
 }
 
 export function buildProgramArgs(options: DaemonUnitBuildOptions): string[] {
@@ -191,16 +253,20 @@ function resolveRealNodeBinary(): string {
 }
 
 function buildMergedPath(nodeBin: string): string {
-  const parts = new Set<string>([
-    NodePath.dirname(nodeBin),
-    "/opt/homebrew/bin",
-    "/opt/homebrew/sbin",
-    "/usr/local/bin",
-    "/usr/bin",
-    "/bin",
-    "/usr/sbin",
-    "/sbin",
-  ]);
+  const defaults =
+    process.platform === "win32"
+      ? [NodePath.dirname(nodeBin)]
+      : [
+          NodePath.dirname(nodeBin),
+          "/opt/homebrew/bin",
+          "/opt/homebrew/sbin",
+          "/usr/local/bin",
+          "/usr/bin",
+          "/bin",
+          "/usr/sbin",
+          "/sbin",
+        ];
+  const parts = new Set<string>(defaults);
   for (const p of (process.env.PATH ?? "").split(NodePath.delimiter)) {
     if (p.trim()) parts.add(p.trim());
   }
@@ -230,7 +296,36 @@ export class DaemonServiceManager {
   getManagerType(): DaemonPlatformManager {
     if (process.platform === "darwin") return "launchd";
     if (process.platform === "linux") return "systemd";
+    if (process.platform === "win32") return "schtasks";
     return "unsupported";
+  }
+
+  private getWindowsServicePaths(): {
+    readonly dir: string;
+    readonly ps1Path: string;
+    readonly vbsPath: string;
+    readonly pidPath: string;
+    readonly stopFlagPath: string;
+  } {
+    const dir = NodePath.join(this.dataDir, "service");
+    return {
+      dir,
+      ps1Path: NodePath.join(dir, "runner.ps1"),
+      vbsPath: NodePath.join(dir, "launch-hidden.vbs"),
+      pidPath: NodePath.join(dir, "daemon.pid"),
+      stopFlagPath: NodePath.join(dir, "stop.flag"),
+    };
+  }
+
+  private readRecordedPid(): number | null {
+    const { pidPath } = this.getWindowsServicePaths();
+    if (!NodeFS.existsSync(pidPath)) return null;
+    try {
+      const parsed = Number(NodeFS.readFileSync(pidPath, "utf8").trim());
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
   }
 
   getUnitPath(): string | null {
@@ -241,11 +336,19 @@ export class DaemonServiceManager {
     if (mgr === "systemd") {
       return NodePath.join(this.homeDir, ".config", "systemd", "user", SYSTEMD_UNIT_NAME);
     }
+    if (mgr === "schtasks") {
+      return this.getWindowsServicePaths().vbsPath;
+    }
     return null;
   }
 
   getGlobalCliPath(): string {
-    return NodePath.join(this.homeDir, ".local", "bin", "t3-reins");
+    return NodePath.join(
+      this.homeDir,
+      ".local",
+      "bin",
+      process.platform === "win32" ? "t3-reins.cmd" : "t3-reins",
+    );
   }
 
   private getLogPaths(): { readonly out: string; readonly err: string } {
@@ -267,8 +370,7 @@ export class DaemonServiceManager {
     const logs = this.getLogPaths();
     const cliPath = this.getGlobalCliPath();
     const cliInstalled = NodeFS.existsSync(cliPath);
-    const installed = Boolean(unitPath && NodeFS.existsSync(unitPath));
-
+    let installed = Boolean(unitPath && NodeFS.existsSync(unitPath));
     let running = false;
     let pid: number | null = null;
 
@@ -299,13 +401,28 @@ export class DaemonServiceManager {
         running = activeMatch?.[1] === "active" || parsedPid > 0;
         pid = parsedPid > 0 ? parsedPid : null;
       }
+    } else if (manager === "schtasks") {
+      const taskQuery = execSafe("schtasks", ["/Query", "/TN", WINDOWS_TASK_NAME]);
+      installed = taskQuery.ok && Boolean(unitPath && NodeFS.existsSync(unitPath));
+      const recorded = this.readRecordedPid();
+      if (recorded && isPidAlive(recorded)) {
+        pid = recorded;
+        running = true;
+      }
     }
+
+    const label =
+      manager === "systemd"
+        ? SYSTEMD_UNIT_NAME
+        : manager === "schtasks"
+          ? WINDOWS_TASK_NAME
+          : LAUNCHD_LABEL;
 
     return {
       supported: manager !== "unsupported",
       platform: process.platform,
       manager,
-      label: manager === "systemd" ? SYSTEMD_UNIT_NAME : LAUNCHD_LABEL,
+      label,
       unitPath,
       installed,
       running,
@@ -324,9 +441,22 @@ export class DaemonServiceManager {
     const binSource = NodePath.join(this.projectRoot, "bin", "t3-reins.mjs");
     if (!NodeFS.existsSync(binSource)) return false;
     try {
-      NodeFS.chmodSync(binSource, 0o755);
       const target = this.getGlobalCliPath();
       NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
+      if (process.platform === "win32") {
+        const nodeBin = resolveRealNodeBinary();
+        NodeFS.writeFileSync(target, buildWindowsCliCmd(nodeBin, binSource), "utf8");
+        const bashShim = NodePath.join(NodePath.dirname(target), "t3-reins");
+        const posixBin = binSource.replace(/\\/g, "/");
+        const posixNode = nodeBin.replace(/\\/g, "/");
+        NodeFS.writeFileSync(
+          bashShim,
+          `#!/usr/bin/env sh\nexec "${posixNode}" --no-warnings --experimental-strip-types "${posixBin}" "$@"\n`,
+          "utf8",
+        );
+        return true;
+      }
+      NodeFS.chmodSync(binSource, 0o755);
       try {
         NodeFS.lstatSync(target);
         NodeFS.unlinkSync(target);
@@ -390,7 +520,7 @@ export class DaemonServiceManager {
         }
       }
       execSafe("launchctl", ["kickstart", "-k", target]);
-    } else {
+    } else if (manager === "systemd") {
       const unit = buildSystemdUnit(buildOpts);
       NodeFS.writeFileSync(unitPath, unit, "utf8");
       const reload = execSafe("systemctl", ["--user", "daemon-reload"]);
@@ -401,6 +531,49 @@ export class DaemonServiceManager {
       if (!en.ok) {
         throw new Error(`systemctl --user enable --now 失败: ${en.stderr}`);
       }
+    } else {
+      const paths = this.getWindowsServicePaths();
+      NodeFS.mkdirSync(paths.dir, { recursive: true });
+      try {
+        if (NodeFS.existsSync(paths.stopFlagPath)) NodeFS.unlinkSync(paths.stopFlagPath);
+      } catch {
+        // ignore
+      }
+      const prevPid = this.readRecordedPid();
+      if (prevPid && isPidAlive(prevPid)) {
+        try {
+          process.kill(prevPid, "SIGTERM");
+        } catch {
+          // ignore
+        }
+      }
+      execSafe("schtasks", ["/End", "/TN", WINDOWS_TASK_NAME]);
+      NodeFS.writeFileSync(
+        paths.ps1Path,
+        buildWindowsRunnerPs1(buildOpts, paths.pidPath, paths.stopFlagPath),
+        "utf8",
+      );
+      NodeFS.writeFileSync(paths.vbsPath, buildWindowsHiddenVbs(paths.ps1Path), "utf8");
+      const createRes = execSafe("schtasks", [
+        "/Create",
+        "/TN",
+        WINDOWS_TASK_NAME,
+        "/TR",
+        `wscript.exe "${paths.vbsPath}"`,
+        "/SC",
+        "ONLOGON",
+        "/RL",
+        "LIMITED",
+        "/F",
+      ]);
+      if (!createRes.ok) {
+        throw new Error(`schtasks /Create 失败: ${createRes.stderr || createRes.stdout}`);
+      }
+      const runRes = execSafe("schtasks", ["/Run", "/TN", WINDOWS_TASK_NAME]);
+      if (!runRes.ok) {
+        throw new Error(`schtasks /Run 失败: ${runRes.stderr || runRes.stdout}`);
+      }
+      await new Promise((r) => setTimeout(r, 900));
     }
 
     await new Promise((r) => setTimeout(r, 450));
@@ -417,6 +590,27 @@ export class DaemonServiceManager {
       }
     } else if (manager === "systemd") {
       execSafe("systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT_NAME]);
+    } else if (manager === "schtasks") {
+      const paths = this.getWindowsServicePaths();
+      NodeFS.mkdirSync(paths.dir, { recursive: true });
+      NodeFS.writeFileSync(paths.stopFlagPath, String(Date.now()), "utf8");
+      const pid = this.readRecordedPid();
+      if (pid && isPidAlive(pid)) {
+        try {
+          process.kill(pid, "SIGTERM");
+        } catch {
+          // ignore
+        }
+      }
+      execSafe("schtasks", ["/End", "/TN", WINDOWS_TASK_NAME]);
+      execSafe("schtasks", ["/Delete", "/TN", WINDOWS_TASK_NAME, "/F"]);
+      for (const f of [paths.ps1Path, paths.vbsPath, paths.pidPath]) {
+        try {
+          if (NodeFS.existsSync(f)) NodeFS.unlinkSync(f);
+        } catch {
+          // ignore
+        }
+      }
     }
     if (unitPath && NodeFS.existsSync(unitPath)) {
       NodeFS.unlinkSync(unitPath);
@@ -441,6 +635,28 @@ export class DaemonServiceManager {
       if (!res.ok) {
         throw new Error(`systemctl restart 失败: ${res.stderr}`);
       }
+    } else if (manager === "schtasks") {
+      const paths = this.getWindowsServicePaths();
+      const pid = this.readRecordedPid();
+      if (pid && isPidAlive(pid)) {
+        try {
+          process.kill(pid, "SIGTERM");
+        } catch {
+          // ignore
+        }
+      }
+      if (!execSafe("schtasks", ["/Query", "/TN", WINDOWS_TASK_NAME]).ok) {
+        throw new Error(`Windows 计划任务 ${WINDOWS_TASK_NAME} 尚未安装，请先执行 service install。`);
+      }
+      try {
+        if (NodeFS.existsSync(paths.stopFlagPath)) NodeFS.unlinkSync(paths.stopFlagPath);
+      } catch {
+        // ignore
+      }
+      if (!pid || !isPidAlive(pid)) {
+        execSafe("schtasks", ["/Run", "/TN", WINDOWS_TASK_NAME]);
+      }
+      await new Promise((r) => setTimeout(r, 900));
     } else {
       throw new Error(`当前平台 (${process.platform}) 不支持服务重启。`);
     }

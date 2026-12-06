@@ -39,12 +39,29 @@ T3 Reins 通过只读探测与标准 WebSocket RPC（`orchestrationProtocol=2`�
 - **中英文双语控制台 (`/reins`)**
   - **EN / 中文 & 浅色 / 深色切换**：控制台界面、接入点 Schema、AI 配置指令与登录页支持无缝切换。
   - **真实界面截图引导**：所有配对、隧道与渠道引导均采用精简的一句话提示搭配真实界面截图。
-- **系统级常驻守护服务**
-  - 支持注册 macOS `launchd` 与 Linux `systemd --user` 后台服务，开机自启、异常崩溃自动拉起，并自动安装 `~/.local/bin/t3-reins` 全局命令行。
+- **三端原生常驻服务 & 交互式终端 TUI**
+  - 原生适配 **macOS**（`launchd`）、**Linux**（`systemd --user`）与 **Windows**（`schtasks` 计划任务 + 隐藏保活脚本），开机自启、崩溃自动拉起，并自动安装全局 CLI（`t3-reins` / `t3-reins.cmd`）。
+  - 提供零外部依赖的 **交互式双语终端控制台（`t3-reins tui`）**，在无浏览器、SSH 远程开发或无头服务器上即可全键盘完成配对、隧道、密钥锁、多渠道接入与日志管理。
 
 ---
 
-## 三步快速开始
+## 一键安装（macOS / Linux / Windows）
+
+确认本机已安装 **Node.js >= 22.16** 与 **Git** 后直接运行：
+
+**macOS / Linux：**
+```bash
+curl -fsSL https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/install.sh | bash
+```
+
+**Windows (PowerShell)：**
+```powershell
+irm https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/install.ps1 | iex
+```
+
+---
+
+## 从源码三步启动
 
 ### 1. 安装依赖并构建前端界面（Node.js >= 22.16）
 
@@ -61,11 +78,16 @@ pnpm run build:ui
 ./bin/t3-reins.mjs service install
 ```
 
-该命令会自动在 `~/.local/bin/t3-reins` 安装全局命令行，并注册后台守护服务（macOS 写入 `~/Library/LaunchAgents/io.t3reins.agent.plist`，Linux 写入 `~/.config/systemd/user/t3-reins.service`）。
+该命令会自动安装全局命令行（`~/.local/bin/t3-reins` 或 Windows `.cmd`），并按当前系统注册后台守护服务：
+- **macOS**：`~/Library/LaunchAgents/io.t3reins.agent.plist`（`launchd`）
+- **Linux**：`~/.config/systemd/user/t3-reins.service`（`systemd --user`）
+- **Windows**：`T3ReinsAgent` 计划任务（`schtasks` + `~/.t3-reins/service/launch-hidden.vbs`）
 
-常用服务管理命令：
+常用服务与终端 TUI 命令：
 
 ```bash
+t3-reins tui                # 打开交互式终端 TUI 控制台（支持 EN / 中文 与 SSH 远端操控）
+t3-reins tui --once         # 输出单帧 TUI 状态快照并退出
 t3-reins service status     # 查看常驻运行状态与 PID
 t3-reins service restart    # 重启后台常驻服务
 t3-reins service logs       # 查看 stdout/stderr 运行日志

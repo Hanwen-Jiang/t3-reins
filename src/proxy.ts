@@ -666,7 +666,7 @@ export class ReinsProxyServer {
         res.writeHead(302, { Location: "/reins" });
         res.end();
       } else {
-        sendJson(res, 503, { error: "Official T3 Code server is not discovered or paired yet." });
+        sendJson(res, 503, { error: "Local T3 Code server is not discovered or paired yet." });
       }
       return;
     }

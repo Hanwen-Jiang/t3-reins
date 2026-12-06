@@ -39,12 +39,29 @@ Feishu / Lark · Telegram · Slack · CI/Alert Webhooks · Remote Web & Mobile
 - **Visual Bilingual Console (`/reins`)**
   - **EN / 中文 & Light / Dark**: Instant language and theme switching across the console, schemas, AI setup prompts, and login gate.
   - **Concise Screenshot Guides**: Real UI captures paired with one-line cues instead of walls of documentation.
-- **Always-On Background Daemon**
-  - Register `t3-reins` as a user-level service via `launchd` (macOS) or `systemd --user` (Linux) with auto-start, crash restart, and `~/.local/bin/t3-reins` CLI install.
+- **Always-On Cross-OS Daemon & Interactive Terminal TUI**
+  - Register `t3-reins` as a native user-level background service on **macOS** (`launchd`), **Linux** (`systemd --user`), or **Windows** (`schtasks` / hidden PowerShell wrapper), with global `t3-reins` CLI (`~/.local/bin/t3-reins` or `.cmd`).
+  - Run `t3-reins tui` over SSH or on headless servers for a zero-dependency interactive bilingual (`EN / 中文`) terminal control plane.
 
 ---
 
-## Quickstart
+## One-Line Install (macOS / Linux / Windows)
+
+Make sure **Node.js >= 22.16** and **Git** are installed:
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/install.sh | bash
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/Hanwen-Jiang/t3-reins/main/scripts/install.ps1 | iex
+```
+
+---
+
+## Quickstart (From Source)
 
 ### 1. Install Dependencies & Build UI (Node.js >= 22.16)
 
@@ -61,11 +78,16 @@ Make sure local **T3 Code** is running, then run:
 ./bin/t3-reins.mjs service install
 ```
 
-This links `~/.local/bin/t3-reins` and registers a persistent background service (`~/Library/LaunchAgents/io.t3reins.agent.plist` on macOS or `~/.config/systemd/user/t3-reins.service` on Linux).
+This links `~/.local/bin/t3-reins` (or `t3-reins.cmd` on Windows) and registers a persistent background service:
+- **macOS**: `~/Library/LaunchAgents/io.t3reins.agent.plist` (`launchd`)
+- **Linux**: `~/.config/systemd/user/t3-reins.service` (`systemd --user`)
+- **Windows**: `T3ReinsAgent` Scheduled Task (`schtasks` via `~/.t3-reins/service/launch-hidden.vbs`)
 
-Useful daemon commands:
+Useful daemon & TUI commands:
 
 ```bash
+t3-reins tui                # Open interactive terminal TUI (EN / 中文, SSH-friendly)
+t3-reins tui --once         # Print one snapshot frame and exit
 t3-reins service status     # Inspect PID, ports & CLI path
 t3-reins service restart    # Restart background service
 t3-reins service logs       # Tail stdout/stderr logs
