@@ -1,13 +1,11 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge-clean";
 import { Button } from "@/components/ui/button-clean";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-clean";
 import { CodeBlock } from "@/components/ui/code-block-clean";
 import { AlertDialog, Dialog } from "@/components/ui/dialog-clean";
 import { EmptyState } from "@/components/ui/empty-state-clean";
 import { SegmentedControl } from "@/components/ui/segmented-control-clean";
 import { Select, type SelectOption } from "@/components/ui/select-clean";
-import { Separator } from "@/components/ui/separator-clean";
 import { TextField } from "@/components/ui/text-field-clean";
 import { apiJson, copyText } from "../api";
 import { toast } from "../components/ToastHost";
@@ -32,6 +30,8 @@ export interface EntriesTabProps {
   readonly guides: SetupGuidesResponse | null;
   readonly guideOpen: boolean;
   readonly onGuideOpenChange: (open: boolean) => void;
+  readonly createOpen: boolean;
+  readonly onCreateOpenChange: (open: boolean) => void;
   readonly onReload: () => Promise<void>;
 }
 
@@ -46,9 +46,12 @@ export function EntriesTab({
   guides,
   guideOpen,
   onGuideOpenChange,
+  createOpen,
+  onCreateOpenChange,
   onReload,
 }: EntriesTabProps) {
   const te = UI_TEXT[locale].entries;
+  const tb = UI_TEXT[locale].toolbar;
   const cancelLabel = UI_TEXT[locale].connect.cancel;
 
   const [guideChannel, setGuideChannel] = useState<ChannelGuideKey>("feishu");
@@ -118,6 +121,7 @@ export function EntriesTab({
       });
       setCreatedSecret(res.secret || null);
       setName("");
+      onCreateOpenChange(false);
       toast.success(te.createdToast);
       await onReload();
     } catch (err) {
@@ -314,66 +318,91 @@ export function EntriesTab({
   -H "Content-Type: application/json" \\
   -d '{"id":"run_42","event":"ci_failed","source":"github-actions","title":"Typecheck failed"}'`;
 
-  const configuredListCard = (
-    <Card>
-      <CardHeader
-        title={te.listTitle}
-        titleAs="h2"
-        description={te.listDesc}
-        action={entries.length > 0 ? <Badge size="sm">{entries.length}</Badge> : undefined}
-      />
-      <CardContent>
-        {entries.length === 0 ? (
-          <EmptyState bare title={te.emptyTitle} text={te.emptyText} />
-        ) : (
-          <div>
-            {entries.map((entry, idx) => {
-              const st = entry.runtimeStatus || (entry.enabled ? "enabled" : "stopped");
-              const isLive = st === "ws_connected" || st === "running" || entry.enabled;
-              return (
-                <Fragment key={entry.id}>
-                  {idx > 0 && <Separator />}
-                  <div className="reins-list-item">
-                    <div className="reins-stack" style={{ gap: 6, flex: 1, minWidth: 200 }}>
-                      <div className="reins-row">
-                        <span className="reins-led" data-state={isLive ? "ok" : "off"} />
-                        <strong style={{ fontSize: 13.5 }}>{entry.name}</strong>
-                        <Badge>{entry.kind}</Badge>
-                        <Badge tone={isLive ? "success" : "neutral"} live={st === "ws_connected"} dot={!isLive}>
-                          {st}
-                        </Badge>
-                      </div>
-                      <TextField readOnly copyable size="sm" value={entry.webhookUrl} aria-label="Webhook URL" />
-                    </div>
-                    <div className="reins-row">
-                      <Button
-                        size="sm"
-                        variant={entry.enabled ? "secondary" : "primary"}
-                        onClick={() => void toggleEntry(entry)}
-                      >
-                        {entry.enabled ? te.stop : te.start}
-                      </Button>
-                      <Button size="sm" variant="secondary" onClick={() => void openInspect(entry)}>
-                        {te.inspectBtn}
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(entry)}>
-                        {te.deleteBtn}
-                      </Button>
-                    </div>
-                  </div>
-                </Fragment>
-              );
-            })}
+  return (
+    <div className="reins-stack">
+      {createdSecret && (
+        <div className="reins-group">
+          <div className="reins-setting-row">
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <TextField label={te.webhookSecretLabel} readOnly copyable value={createdSecret} />
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setCreatedSecret(null)}>
+              {te.dismissSecret}
+            </Button>
           </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+        </div>
+      )}
 
-  const createEntryCard = (
-    <Card>
-      <CardHeader title={te.newTitle} titleAs="h2" description={te.newDesc} />
-      <CardContent>
+      {entries.length === 0 ? (
+        <div className="reins-group" style={{ padding: "24px 16px" }}>
+          <EmptyState
+            bare
+            title={te.emptyTitle}
+            text={te.emptyText}
+            action={
+              <div className="reins-row">
+                <Button size="sm" onClick={() => onCreateOpenChange(true)}>
+                  {tb.addChannel}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => onGuideOpenChange(true)}>
+                  {tb.guideBtn}
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      ) : (
+        <div className="reins-group">
+          {entries.map((entry) => {
+            const st = entry.runtimeStatus || (entry.enabled ? "enabled" : "stopped");
+            const isLive = st === "ws_connected" || st === "running" || entry.enabled;
+            return (
+              <div key={entry.id} className="reins-channel-row">
+                <div className="reins-channel-left">
+                  <span className="reins-led" data-state={isLive ? "ok" : "off"} />
+                  <span className="reins-channel-name">{entry.name}</span>
+                  <Badge size="sm">{entry.kind}</Badge>
+                  <Badge size="sm" tone={isLive ? "success" : "neutral"}>
+                    {st}
+                  </Badge>
+                </div>
+
+                <div className="reins-channel-right">
+                  <button
+                    type="button"
+                    className="reins-hook-pill"
+                    title={entry.webhookUrl}
+                    onClick={() => void copyAndToast(entry.webhookUrl, te.copyHookToast)}
+                  >
+                    {entry.webhookUrl}
+                  </button>
+                  <Button
+                    size="sm"
+                    variant={entry.enabled ? "secondary" : "primary"}
+                    onClick={() => void toggleEntry(entry)}
+                  >
+                    {entry.enabled ? te.stop : te.start}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => void openInspect(entry)}>
+                    {te.inspectBtn}
+                  </Button>
+                  <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(entry)}>
+                    {te.deleteBtn}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog
+        open={createOpen}
+        onOpenChange={onCreateOpenChange}
+        width="min(92vw, 520px)"
+        title={te.newTitle}
+        description={te.newDesc}
+      >
         <div className="reins-stack">
           <Select label={te.kindLabel} options={kindOptions} value={kind || null} onChange={setKind} />
           <TextField
@@ -382,8 +411,10 @@ export function EntriesTab({
             onChange={(e) => setName(e.target.value)}
             placeholder={te.namePlaceholder}
           />
-          <Select label={te.projectLabel} options={projectOptions} value={projectId} onChange={setProjectId} />
-          <Select label={te.providerLabel} options={providerOptions} value={providerId} onChange={setProviderId} />
+          <div className="reins-grid-2">
+            <Select label={te.projectLabel} options={projectOptions} value={projectId} onChange={setProjectId} />
+            <Select label={te.providerLabel} options={providerOptions} value={providerId} onChange={setProviderId} />
+          </div>
           <TextField
             label={te.modelLabel}
             optional={te.modelOptional}
@@ -417,44 +448,36 @@ export function EntriesTab({
               />
             );
           })}
-          {createdSecret && <TextField label={te.webhookSecretLabel} readOnly copyable value={createdSecret} />}
+          <div className="reins-row" style={{ justifyContent: "flex-end", marginTop: 4 }}>
+            <Button variant="secondary" size="sm" onClick={() => onCreateOpenChange(false)}>
+              {cancelLabel}
+            </Button>
+            <Button size="sm" loading={creating} onClick={() => void handleCreate()}>
+              {te.createBtn}
+            </Button>
+          </div>
         </div>
-      </CardContent>
-      <CardFooter>
-        <span>{te.secretNote}</span>
-        <Button
-          loading={creating}
-          style={{ marginInlineStart: "auto" }}
-          onClick={() => void handleCreate()}
-        >
-          {te.createBtn}
-        </Button>
-      </CardFooter>
-    </Card>
-  );
+      </Dialog>
 
-  return (
-    <div className="reins-stack">
       <VisualStepGuide
         locale={locale}
-        title={te.guideTitle}
-        description={te.guideDesc}
+        asModal
         open={guideOpen}
         onOpenChange={onGuideOpenChange}
+        title={te.guideTitle}
+        description={te.guideDesc}
         topControls={
-          <div style={{ marginTop: 10 }}>
-            <SegmentedControl
-              aria-label={te.channelSwitchAria}
-              size="sm"
-              value={guideChannel}
-              onChange={(v) => setGuideChannel(v as ChannelGuideKey)}
-              options={[
-                { value: "feishu", label: te.channels.feishu },
-                { value: "webhook", label: te.channels.webhook },
-                { value: "bots", label: te.channels.bots },
-              ]}
-            />
-          </div>
+          <SegmentedControl
+            aria-label={te.channelSwitchAria}
+            size="sm"
+            value={guideChannel}
+            onChange={(v) => setGuideChannel(v as ChannelGuideKey)}
+            options={[
+              { value: "feishu", label: te.channels.feishu },
+              { value: "webhook", label: te.channels.webhook },
+              { value: "bots", label: te.channels.bots },
+            ]}
+          />
         }
         headerAction={
           guideChannel === "feishu" ? (
@@ -473,20 +496,6 @@ export function EntriesTab({
         }
         steps={guideStepsByChannel[guideChannel]}
       />
-
-      <div className="reins-grid-2">
-        {entries.length > 0 ? (
-          <>
-            {configuredListCard}
-            {createEntryCard}
-          </>
-        ) : (
-          <>
-            {createEntryCard}
-            {configuredListCard}
-          </>
-        )}
-      </div>
 
       <AlertDialog
         open={Boolean(deleteTarget)}

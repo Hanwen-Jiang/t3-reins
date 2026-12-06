@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button-clean";
-import { Card, CardContent } from "@/components/ui/card-clean";
 import { SegmentedControl } from "@/components/ui/segmented-control-clean";
 import { apiJson, applyThemeMode, initThemeMode } from "./api";
 import { Toaster, toast } from "./components/ToastHost";
@@ -58,6 +57,14 @@ function GuideButtonIcon() {
   );
 }
 
+function PlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
 function RefreshButtonIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -77,16 +84,6 @@ function isTauriMacEnvironment(): boolean {
   return isMacPlatform();
 }
 
-function formatEndpointCompact(url: string | null | undefined, fallback: string): string {
-  if (!url) return fallback;
-  try {
-    const parsed = new URL(url);
-    return parsed.port ? `:${parsed.port}` : parsed.hostname;
-  } catch {
-    return url;
-  }
-}
-
 function App() {
   const [theme, setTheme] = useState<"light" | "dark">(() => initThemeMode());
   const [locale, setLocale] = useState<Locale>(() => initLocale());
@@ -100,12 +97,12 @@ function App() {
   const [schemas, setSchemas] = useState<EntrySchema[]>([]);
   const [entries, setEntries] = useState<EntryItem[]>([]);
 
-  const guideAutoInitialized = useRef(false);
   const [guideOpenByTab, setGuideOpenByTab] = useState<Record<GuideTab, boolean>>({
     bind: false,
     tunnel: false,
     entries: false,
   });
+  const [createChannelOpen, setCreateChannelOpen] = useState(false);
 
   const isMac = isMacPlatform();
   const isTauriMac = isTauriMacEnvironment();
@@ -133,18 +130,8 @@ function App() {
         setStatus(st);
         setGuides(gd);
         setSchemas(sc.schemas || []);
-        const nextEntries = en.entries || [];
-        setEntries(nextEntries);
+        setEntries(en.entries || []);
         setLoadError(null);
-
-        if (!guideAutoInitialized.current) {
-          guideAutoInitialized.current = true;
-          setGuideOpenByTab({
-            bind: !st.t3.connected,
-            tunnel: st.tunnel.mode === "off",
-            entries: nextEntries.length === 0,
-          });
-        }
         if (notifySuccess) {
           toast.success(t.toolbar.refreshedToast);
         }
@@ -211,38 +198,23 @@ function App() {
   const t3Led = t3Ok ? "ok" : status?.t3.effectiveOrigin ? "warn" : "err";
   const tunOk = status?.tunnel.status === "running" && Boolean(status?.tunnel.publicUrl);
   const tunLed = tunOk ? "ok" : status?.tunnel.status === "error" ? "err" : "off";
-  const akOk = Boolean(status?.accessKey.enabled);
   const svcOk = Boolean(status?.service?.running);
 
   const navItems: Array<{
     id: MainTab;
     shortcut: string;
     label: string;
-    sub: string;
     led?: "ok" | "warn" | "err" | "off";
     count?: number;
   }> = [
-    { id: "bind", shortcut: `${modSymbol}1`, label: t.nav.bind, sub: t.nav.bindSub, led: t3Led },
-    { id: "tunnel", shortcut: `${modSymbol}2`, label: t.nav.tunnel, sub: t.nav.tunnelSub, led: tunLed },
-    {
-      id: "entries",
-      shortcut: `${modSymbol}3`,
-      label: t.nav.entries,
-      sub: t.nav.entriesSub,
-      count: entries.length || undefined,
-    },
-    {
-      id: "doctor",
-      shortcut: `${modSymbol}4`,
-      label: t.nav.doctor,
-      sub: t.nav.doctorSub,
-      led: svcOk ? "ok" : "warn",
-    },
+    { id: "bind", shortcut: `${modSymbol}1`, label: t.nav.bind, led: t3Led },
+    { id: "tunnel", shortcut: `${modSymbol}2`, label: t.nav.tunnel, led: tunLed },
+    { id: "entries", shortcut: `${modSymbol}3`, label: t.nav.entries, count: entries.length || undefined },
+    { id: "doctor", shortcut: `${modSymbol}4`, label: t.nav.doctor, led: svcOk ? "ok" : "warn" },
   ];
 
   const activeNav = navItems.find((item) => item.id === tab) ?? navItems[0]!;
   const isGuideTab = tab !== "doctor";
-  const activeGuideOpen = isGuideTab ? guideOpenByTab[tab] : false;
 
   return (
     <div className="reins-shell" data-tauri-mac={isTauriMac ? "true" : undefined}>
@@ -252,90 +224,41 @@ function App() {
             <span className="reins-brand-mark" data-tauri-drag-region>
               T3
             </span>
-            <div className="reins-brand-stack" data-tauri-drag-region>
-              <span className="reins-brand-title" data-tauri-drag-region>
-                T3 Reins
-              </span>
-              <span className="reins-brand-sub" data-tauri-drag-region>
-                {t.brandRole}
-              </span>
-            </div>
+            <span className="reins-brand-title" data-tauri-drag-region>
+              T3 Reins
+            </span>
           </div>
-          <span className="reins-version-pill">v0.2.2</span>
+          <span className="reins-version-pill">v0.3.0</span>
         </div>
 
-        <nav className="reins-nav-section" aria-label={t.nav.sectionLabel}>
-          <div className="reins-nav-heading">{t.nav.sectionLabel}</div>
-          <div className="reins-nav-list">
-            {navItems.map((item) => {
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="reins-nav-item"
-                  data-active={active ? "true" : "false"}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setTab(item.id)}
-                >
-                  <NavIcon tab={item.id} />
-                  <span className="reins-nav-label">{item.label}</span>
-                  <kbd className="reins-kbd">{item.shortcut}</kbd>
-                  {item.count !== undefined && <span className="reins-nav-count">{item.count}</span>}
-                  {item.led && <span className="reins-led" data-state={item.led} />}
-                </button>
-              );
-            })}
-          </div>
+        <nav className="reins-nav-list" aria-label={t.nav.sectionLabel}>
+          {navItems.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="reins-nav-item"
+                data-active={active ? "true" : "false"}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setTab(item.id)}
+              >
+                <NavIcon tab={item.id} />
+                <span className="reins-nav-label">{item.label}</span>
+                <kbd className="reins-kbd">{item.shortcut}</kbd>
+                {item.count !== undefined && <span className="reins-nav-count">{item.count}</span>}
+                {item.led && <span className="reins-led" data-state={item.led} />}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="reins-sidebar-spacer" data-tauri-drag-region />
 
-        <div className="reins-telemetry">
-          <div className="reins-telemetry-title">{t.telemetry.title}</div>
-          <div className="reins-telemetry-row">
-            <span className="reins-telemetry-key">
-              <span className="reins-led" data-state={t3Led} />
-              {t.telemetry.rpc}
-            </span>
-            <span className="reins-telemetry-val">
-              {t3Ok
-                ? formatEndpointCompact(status?.t3.effectiveOrigin, t.telemetry.paired)
-                : status?.t3.effectiveOrigin
-                  ? t.telemetry.unpaired
-                  : t.telemetry.missing}
-            </span>
-          </div>
-          <div className="reins-telemetry-row">
-            <span className="reins-telemetry-key">
-              <span className="reins-led" data-state={tunLed} />
-              {t.telemetry.tunnel}
-            </span>
-            <span className="reins-telemetry-val">
-              {tunOk ? status?.tunnel.mode || t.telemetry.live : t.telemetry.local}
-            </span>
-          </div>
-          <div className="reins-telemetry-row">
-            <span className="reins-telemetry-key">
-              <span className="reins-led" data-state={akOk ? "ok" : "warn"} />
-              {t.telemetry.keyGate}
-            </span>
-            <span className="reins-telemetry-val">{akOk ? t.telemetry.on : t.telemetry.off}</span>
-          </div>
-          <div className="reins-telemetry-row">
-            <span className="reins-telemetry-key">
-              <span className="reins-led" data-state={svcOk ? "ok" : "off"} />
-              {t.telemetry.daemon}
-            </span>
-            <span className="reins-telemetry-val">
-              {svcOk ? status?.service?.manager || t.telemetry.on : t.telemetry.off}
-            </span>
-          </div>
-        </div>
-
         <div className="reins-sidebar-footer">
           <a className="reins-sidebar-t3btn" href="/" target="_blank" rel="noopener">
-            {t.openT3}
+            <span className="reins-led" data-state={t3Led} />
+            <span>{t.openT3}</span>
           </a>
           <div className="reins-sidebar-switches">
             <SegmentedControl
@@ -368,27 +291,31 @@ function App() {
 
       <main className="reins-workspace">
         <header className="reins-pane-header" data-tauri-drag-region>
-          <div className="reins-pane-titles" data-tauri-drag-region>
-            <h1 className="reins-pane-title" data-tauri-drag-region>
-              {activeNav.label}
-            </h1>
-            <span className="reins-pane-divider" aria-hidden="true" />
-            <span className="reins-pane-sub" data-tauri-drag-region>
-              {activeNav.sub}
-            </span>
-          </div>
+          <h1 className="reins-pane-title" data-tauri-drag-region>
+            {activeNav.label}
+          </h1>
 
           <div className="reins-pane-actions">
+            {tab === "entries" && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<PlusIcon />}
+                onClick={() => setCreateChannelOpen(true)}
+              >
+                {t.toolbar.addChannel}
+              </Button>
+            )}
             {isGuideTab && (
               <Button
-                variant={activeGuideOpen ? "primary" : "secondary"}
+                variant="secondary"
                 size="sm"
                 icon={<GuideButtonIcon />}
                 onClick={() =>
                   setGuideOpenByTab((prev) => ({ ...prev, [tab]: !prev[tab as GuideTab] }))
                 }
               >
-                {activeGuideOpen ? t.toolbar.hideGuide : t.toolbar.showGuide}
+                {t.toolbar.guideBtn}
               </Button>
             )}
             <Button
@@ -407,14 +334,14 @@ function App() {
         <div className="reins-canvas-scroll">
           <div className="reins-canvas-inner">
             {loadError && !status && (
-              <Card>
-                <CardContent>
-                  <div className="reins-muted">
+              <div className="reins-group">
+                <div className="reins-setting-row">
+                  <span className="reins-muted">
                     {t.loadProblem}
                     {loadError}
-                  </div>
-                </CardContent>
-              </Card>
+                  </span>
+                </div>
+              </div>
             )}
 
             {tab === "bind" && (
@@ -422,8 +349,10 @@ function App() {
                 locale={locale}
                 status={status}
                 loading={loading}
+                entries={entries}
                 guideOpen={guideOpenByTab.bind}
                 onGuideOpenChange={(open) => setGuideOpenByTab((prev) => ({ ...prev, bind: open }))}
+                onNavigate={setTab}
                 onReload={() => reloadAll(false)}
               />
             )}
@@ -451,6 +380,8 @@ function App() {
                 onGuideOpenChange={(open) =>
                   setGuideOpenByTab((prev) => ({ ...prev, entries: open }))
                 }
+                createOpen={createChannelOpen}
+                onCreateOpenChange={setCreateChannelOpen}
                 onReload={() => reloadAll(false)}
               />
             )}
@@ -458,7 +389,6 @@ function App() {
               <DoctorTab
                 locale={locale}
                 status={status}
-                entries={entries}
                 onReload={() => reloadAll(false)}
               />
             )}

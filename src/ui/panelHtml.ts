@@ -17,12 +17,12 @@ export function renderLoginPageHtml(options: {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>T3 Reins · Access Key Gate</title>
   ${THEME_BOOT_SCRIPT}
-  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.2.2" />
+  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.3.0" />
 </head>
 <body>
   <div id="root"></div>
   <script>window.__REINS_LOGIN__ = ${bootPayload};</script>
-  <script src="/reins/assets/reins-login.js?v=0.2.2" defer></script>
+  <script src="/reins/assets/reins-login.js?v=0.3.0" defer></script>
 </body>
 </html>`;
 }
@@ -35,12 +35,12 @@ export function renderControlPanelHtml(): string {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>T3 Reins · Control Plane</title>
   ${THEME_BOOT_SCRIPT}
-  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.2.2" />
+  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.3.0" />
 </head>
 <body>
   <div id="root"></div>
   <script>window.__REINS_BOOT__ = { ready: true };</script>
-  <script src="/reins/assets/reins-app.js?v=0.2.2" defer></script>
+  <script src="/reins/assets/reins-app.js?v=0.3.0" defer></script>
 </body>
 </html>`;
 }

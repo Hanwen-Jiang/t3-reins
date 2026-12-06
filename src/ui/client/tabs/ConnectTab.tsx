@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge-clean";
 import { Button } from "@/components/ui/button-clean";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-clean";
-import { AlertDialog } from "@/components/ui/dialog-clean";
+import { AlertDialog, Dialog } from "@/components/ui/dialog-clean";
 import { EmptyState } from "@/components/ui/empty-state-clean";
 import { Switch } from "@/components/ui/switch-clean";
 import { TextField } from "@/components/ui/text-field-clean";
@@ -11,14 +10,16 @@ import { apiJson } from "../api";
 import { toast } from "../components/ToastHost";
 import { VisualStepGuide } from "../components/VisualStepGuide";
 import { UI_TEXT, guideImagePath, type Locale } from "../i18n";
-import type { ReinsStatusResponse } from "../types";
+import type { EntryItem, ReinsStatusResponse } from "../types";
 
 export interface ConnectTabProps {
   readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
   readonly loading: boolean;
+  readonly entries: EntryItem[];
   readonly guideOpen: boolean;
   readonly onGuideOpenChange: (open: boolean) => void;
+  readonly onNavigate: (tab: "tunnel" | "entries" | "doctor") => void;
   readonly onReload: () => Promise<void>;
 }
 
@@ -39,27 +40,48 @@ function HarnessRowIcon() {
   );
 }
 
+function formatHostOnly(url: string | null | undefined, fallback: string): string {
+  if (!url) return fallback;
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 export function ConnectTab({
   locale,
   status,
   loading,
+  entries,
   guideOpen,
   onGuideOpenChange,
+  onNavigate,
   onReload,
 }: ConnectTabProps) {
   const [pairingInput, setPairingInput] = useState("");
   const [customOriginEnabled, setCustomOriginEnabled] = useState(false);
   const [customOrigin, setCustomOrigin] = useState("");
   const [pairingBusy, setPairingBusy] = useState(false);
+  const [pairModalOpen, setPairModalOpen] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [showInactiveHarnesses, setShowInactiveHarnesses] = useState(false);
 
   const tc = UI_TEXT[locale].connect;
   const t3 = status?.t3;
+  const tun = status?.tunnel;
+  const ak = status?.accessKey;
   const projects = status?.projects ?? [];
-  const providers = [...(status?.providers ?? [])].sort(
+  const allProviders = [...(status?.providers ?? [])].sort(
     (a, b) => Number(b.status === "ready") - Number(a.status === "ready"),
   );
-  const readyProvidersCount = providers.filter((p) => p.status === "ready").length;
+  const readyProviders = allProviders.filter((p) => p.status === "ready");
+  const inactiveCount = allProviders.length - readyProviders.length;
+  const visibleProviders = showInactiveHarnesses || readyProviders.length === 0 ? allProviders : readyProviders;
+
+  const t3Led = t3?.connected ? "ok" : t3?.effectiveOrigin ? "warn" : "err";
+  const tunOk = tun?.status === "running" && Boolean(tun?.publicUrl);
+  const activeEntries = entries.filter((e) => e.enabled).length;
 
   async function handlePair() {
     const val = pairingInput.trim();
@@ -77,6 +99,7 @@ export function ConnectTab({
         }),
       });
       setPairingInput("");
+      setPairModalOpen(false);
       toast.success(tc.pairOkToast);
       await onReload();
     } catch (err) {
@@ -94,68 +117,88 @@ export function ConnectTab({
     await onReload();
   }
 
+  const pairFormBody = (
+    <div className="reins-stack">
+      <TextField
+        label={tc.pairLabel}
+        value={pairingInput}
+        onChange={(e) => setPairingInput(e.target.value)}
+        placeholder="http://127.0.0.1:3773/#token=..."
+        clearable
+        autoFocus={pairModalOpen}
+      />
+      <Switch
+        placement="end"
+        label={tc.manualOriginLabel}
+        checked={customOriginEnabled}
+        onChange={(e) => setCustomOriginEnabled(e.target.checked)}
+      />
+      {customOriginEnabled && (
+        <TextField
+          label={tc.originLabel}
+          value={customOrigin}
+          onChange={(e) => setCustomOrigin(e.target.value)}
+          placeholder="http://127.0.0.1:3773"
+        />
+      )}
+      <div className="reins-row" style={{ justifyContent: "flex-end" }}>
+        {!t3?.connected && (
+          <Button variant="secondary" size="sm" onClick={() => onGuideOpenChange(true)}>
+            {tc.guideBtn}
+          </Button>
+        )}
+        <Button size="sm" loading={pairingBusy} onClick={() => void handlePair()}>
+          {tc.pairSubmit}
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="reins-stack">
-      <div className="reins-grid-2">
-        <Card>
-          <CardHeader
-            title={tc.statusTitle}
-            titleAs="h2"
-            description={tc.statusDesc}
-            action={
-              loading ? (
+      <div className="reins-group">
+        <div className="reins-setting-row" style={{ minHeight: 54 }}>
+          <div className="reins-setting-meta">
+            <div className="reins-setting-title">
+              <span className="reins-led" data-state={t3Led} />
+              <span>{tc.statusTitle}</span>
+              {loading ? (
                 <ThinkingLoader size="sm" phases={[...tc.probingPhases]} done={Boolean(t3)} />
               ) : t3?.connected ? (
-                <Badge tone="success" dot>
+                <Badge size="sm" tone="success">
                   {tc.connected}
                 </Badge>
               ) : t3?.effectiveOrigin ? (
-                <Badge tone="warning" dot>
+                <Badge size="sm" tone="warning">
                   {tc.pendingPair}
                 </Badge>
               ) : (
-                <Badge tone="danger" dot>
+                <Badge size="sm" tone="danger">
                   {tc.notFound}
                 </Badge>
-              )
-            }
-          />
-          <CardContent>
-            <div className="reins-stack">
-              <TextField
-                label={tc.endpointLabel}
-                readOnly
-                copyable
-                value={t3?.effectiveOrigin || tc.noInstance}
-              />
-              <div className="reins-kv-grid">
-                <div className="reins-kv-box">
-                  <span className="reins-kv-label">{tc.versionPid}</span>
-                  <span className="reins-kv-val reins-mono">
-                    {t3?.serverVersion ? `v${t3.serverVersion}` : "—"} · PID {t3?.pid ?? "—"}
-                  </span>
-                </div>
-                <div className="reins-kv-box">
-                  <span className="reins-kv-label">{tc.authState}</span>
-                  <span className="reins-kv-val">
-                    {t3?.paired ? tc.paired : t3?.authPolicy || tc.unpaired}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
-          </CardContent>
-          <CardFooter>
-            <span>{t3?.lastError ? `${tc.hintPrefix}${t3.lastError}` : tc.wsSynced}</span>
-            <div className="reins-row" style={{ marginInlineStart: "auto" }}>
-              <Button variant="secondary" size="sm" onClick={() => void onReload()}>
-                {tc.refresh}
+            <div className="reins-setting-sub reins-mono">
+              {t3?.effectiveOrigin || tc.noInstance}
+              {t3?.serverVersion ? ` · v${t3.serverVersion}` : ""}
+              {t3?.pid ? ` · PID ${t3.pid}` : ""}
+              {t3?.lastError ? ` · ${t3.lastError}` : ""}
+            </div>
+          </div>
+
+          <div className="reins-setting-ctrl">
+            {t3?.connected && (
+              <Button variant="secondary" size="sm" onClick={() => setPairModalOpen(true)}>
+                {tc.rePairBtn}
               </Button>
+            )}
+            {t3?.paired && (
               <AlertDialog
                 open={disconnectOpen}
                 onOpenChange={setDisconnectOpen}
                 trigger={
                   <Button variant="destructive" size="sm">
-                    {tc.clearCreds}
+                    {tc.disconnectBtn}
                   </Button>
                 }
                 title={tc.clearTitle}
@@ -164,57 +207,155 @@ export function ConnectTab({
                 cancelLabel={tc.cancel}
                 onConfirm={handleDisconnect}
               />
-            </div>
-          </CardFooter>
-        </Card>
+            )}
+          </div>
+        </div>
 
-        <Card>
-          <CardHeader title={tc.pairTitle} titleAs="h2" description={tc.pairDesc} />
-          <CardContent>
-            <div className="reins-stack">
-              <TextField
-                label={tc.pairLabel}
-                value={pairingInput}
-                onChange={(e) => setPairingInput(e.target.value)}
-                placeholder="http://127.0.0.1:3773/#token=..."
-                clearable
-              />
-              <Switch
-                placement="end"
-                label={tc.manualOriginLabel}
-                description={tc.manualOriginDesc}
-                checked={customOriginEnabled}
-                onChange={(e) => setCustomOriginEnabled(e.target.checked)}
-              />
-              {customOriginEnabled && (
-                <TextField
-                  label={tc.originLabel}
-                  value={customOrigin}
-                  onChange={(e) => setCustomOrigin(e.target.value)}
-                  placeholder="http://127.0.0.1:3773"
-                />
+        {!t3?.connected && (
+          <div style={{ padding: "12px 14px", borderTop: "1px solid var(--reins-border-soft)" }}>
+            {pairFormBody}
+          </div>
+        )}
+      </div>
+
+      <div className="reins-stat-strip">
+        <button type="button" className="reins-stat-tile" onClick={() => onNavigate("tunnel")}>
+          <span className="reins-stat-tile-left">
+            <span className="reins-stat-tile-k">
+              <span className="reins-led" data-state={tunOk ? "ok" : "off"} />
+              {tc.tileTunnel}
+            </span>
+            <span className="reins-stat-tile-v">
+              {tunOk ? formatHostOnly(tun?.publicUrl, "Live") : tc.tileTunnelLocal}
+            </span>
+          </span>
+          <span className="reins-stat-chevron" aria-hidden="true">
+            ›
+          </span>
+        </button>
+
+        <button type="button" className="reins-stat-tile" onClick={() => onNavigate("tunnel")}>
+          <span className="reins-stat-tile-left">
+            <span className="reins-stat-tile-k">
+              <span className="reins-led" data-state={ak?.enabled ? "ok" : "warn"} />
+              {tc.tileGate}
+            </span>
+            <span className="reins-stat-tile-v">
+              {ak?.enabled ? tc.tileGateOn : tc.tileGateOff}
+            </span>
+          </span>
+          <span className="reins-stat-chevron" aria-hidden="true">
+            ›
+          </span>
+        </button>
+
+        <button type="button" className="reins-stat-tile" onClick={() => onNavigate("entries")}>
+          <span className="reins-stat-tile-left">
+            <span className="reins-stat-tile-k">
+              <span className="reins-led" data-state={activeEntries > 0 ? "ok" : "off"} />
+              {tc.tileChannels}
+            </span>
+            <span className="reins-stat-tile-v">
+              {activeEntries} / {entries.length}
+              {tc.activeCountSuffix}
+            </span>
+          </span>
+          <span className="reins-stat-chevron" aria-hidden="true">
+            ›
+          </span>
+        </button>
+      </div>
+
+      {projects.length === 0 && allProviders.length === 0 ? (
+        <div className="reins-group" style={{ padding: "18px 14px" }}>
+          <EmptyState bare title={tc.emptyTitle} text={tc.emptyText} />
+        </div>
+      ) : (
+        <div className="reins-grid-2">
+          <div className="reins-stack" style={{ gap: 7 }}>
+            <div className="reins-section-label">
+              <span>
+                {tc.workspacesHeading} ({projects.length})
+              </span>
+            </div>
+            <div className="reins-group">
+              <div className="reins-native-list">
+                {projects.map((p) => (
+                  <div key={p.projectId} className="reins-native-row">
+                    <div className="reins-native-row-main">
+                      <span className="reins-led" data-state="ok" />
+                      <FolderRowIcon />
+                      <span className="reins-native-row-title">{p.title}</span>
+                    </div>
+                    <span className="reins-native-row-path" title={p.workspaceRoot}>
+                      {p.workspaceRoot}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="reins-stack" style={{ gap: 7 }}>
+            <div className="reins-section-label">
+              <span>
+                {tc.harnessesHeading} ({readyProviders.length}
+                {tc.readySuffix})
+              </span>
+              {inactiveCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowInactiveHarnesses((prev) => !prev)}
+                >
+                  {showInactiveHarnesses
+                    ? tc.hideInactive
+                    : `${tc.showInactive} (${inactiveCount})`}
+                </Button>
               )}
             </div>
-          </CardContent>
-          <CardFooter>
-            <span>{tc.credsNote}</span>
-            <Button
-              loading={pairingBusy}
-              style={{ marginInlineStart: "auto" }}
-              onClick={() => void handlePair()}
-            >
-              {tc.pairSubmit}
-            </Button>
-          </CardFooter>
-        </Card>
-      </div>
+            <div className="reins-group">
+              <div className="reins-native-list">
+                {visibleProviders.map((p) => {
+                  const ready = p.status === "ready";
+                  return (
+                    <div key={p.instanceId} className="reins-native-row">
+                      <div className="reins-native-row-main">
+                        <span className="reins-led" data-state={ready ? "ok" : "off"} />
+                        <HarnessRowIcon />
+                        <span className="reins-native-row-title">
+                          {p.displayName || p.instanceId}
+                        </span>
+                      </div>
+                      <Badge tone={ready ? "success" : "neutral"} size="sm">
+                        {p.status}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Dialog
+        open={pairModalOpen}
+        onOpenChange={setPairModalOpen}
+        width="min(92vw, 480px)"
+        title={tc.pairTitle}
+        description={tc.pairDesc}
+      >
+        {pairFormBody}
+      </Dialog>
 
       <VisualStepGuide
         locale={locale}
-        title={tc.guideTitle}
-        description={tc.guideDesc}
+        asModal
         open={guideOpen}
         onOpenChange={onGuideOpenChange}
+        title={tc.guideTitle}
+        description={tc.guideDesc}
         steps={[
           {
             id: "step1",
@@ -237,62 +378,6 @@ export function ConnectTab({
           },
         ]}
       />
-
-      <Card>
-        <CardHeader title={tc.syncedTitle} titleAs="h2" description={tc.syncedDesc} />
-        <CardContent>
-          {projects.length === 0 && providers.length === 0 ? (
-            <EmptyState bare title={tc.emptyTitle} text={tc.emptyText} />
-          ) : (
-            <div className="reins-grid-2">
-              <div className="reins-stack" style={{ gap: 7 }}>
-                <div className="reins-kv-label">
-                  {tc.workspacesHeading} ({projects.length})
-                </div>
-                <div className="reins-native-list">
-                  {projects.map((p) => (
-                    <div key={p.projectId} className="reins-native-row">
-                      <div className="reins-native-row-main">
-                        <span className="reins-led" data-state="ok" />
-                        <FolderRowIcon />
-                        <span className="reins-native-row-title">{p.title}</span>
-                      </div>
-                      <span className="reins-native-row-path" title={p.workspaceRoot}>
-                        {p.workspaceRoot}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="reins-stack" style={{ gap: 7 }}>
-                <div className="reins-kv-label">
-                  {tc.harnessesHeading} ({readyProvidersCount} / {providers.length})
-                </div>
-                <div className="reins-native-list">
-                  {providers.map((p) => {
-                    const ready = p.status === "ready";
-                    return (
-                      <div key={p.instanceId} className="reins-native-row">
-                        <div className="reins-native-row-main">
-                          <span className="reins-led" data-state={ready ? "ok" : "off"} />
-                          <HarnessRowIcon />
-                          <span className="reins-native-row-title">
-                            {p.displayName || p.instanceId}
-                          </span>
-                        </div>
-                        <Badge tone={ready ? "success" : "neutral"} size="sm">
-                          {p.status}
-                        </Badge>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }

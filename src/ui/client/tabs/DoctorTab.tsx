@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge-clean";
 import { Button } from "@/components/ui/button-clean";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-clean";
-import { CodeBlock } from "@/components/ui/code-block-clean";
 import { AlertDialog } from "@/components/ui/dialog-clean";
-import { apiJson } from "../api";
+import { SegmentedControl } from "@/components/ui/segmented-control-clean";
+import { apiJson, copyText } from "../api";
 import { toast } from "../components/ToastHost";
 import { UI_TEXT, type Locale } from "../i18n";
-import type { EntryItem, ReinsStatusResponse } from "../types";
+import type { ReinsStatusResponse } from "../types";
 
 export interface DoctorTabProps {
   readonly locale: Locale;
   readonly status: ReinsStatusResponse | null;
-  readonly entries: EntryItem[];
   readonly onReload: () => Promise<void>;
 }
 
@@ -23,23 +21,20 @@ interface LogsResponse {
   readonly stderr: string;
 }
 
-export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps) {
+export function DoctorTab({ locale, status, onReload }: DoctorTabProps) {
   const td = UI_TEXT[locale].doctor;
   const cancelLabel = UI_TEXT[locale].connect.cancel;
   const svc = status?.service;
 
-  const [logsText, setLogsText] = useState<string>(td.logsInit);
-  const [hasLoadedLogs, setHasLoadedLogs] = useState(false);
+  const [stream, setStream] = useState<"stdout" | "stderr">("stdout");
+  const [logsData, setLogsData] = useState<LogsResponse | null>(null);
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function loadLogs(notify = false) {
     try {
       const logs = await apiJson<LogsResponse>("/api/reins/service/logs");
-      setLogsText(
-        `=== stdout (${logs.logOutPath}) ===\n${logs.stdout || "(empty)"}\n\n=== stderr (${logs.logErrPath}) ===\n${logs.stderr || "(empty)"}`,
-      );
-      setHasLoadedLogs(true);
+      setLogsData(logs);
       if (notify) toast.success(td.logsUpdated);
     } catch (err) {
       if (notify) toast.error("Failed", { description: err instanceof Error ? err.message : String(err) });
@@ -49,10 +44,6 @@ export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps)
   useEffect(() => {
     void loadLogs(false);
   }, []);
-
-  useEffect(() => {
-    if (!hasLoadedLogs) setLogsText(td.logsInit);
-  }, [locale, hasLoadedLogs, td.logsInit]);
 
   async function installService() {
     setBusy(true);
@@ -86,136 +77,108 @@ export function DoctorTab({ locale, status, entries, onReload }: DoctorTabProps)
     setTimeout(() => void onReload(), 800);
   }
 
-  const activeEntries = entries.filter((e) => e.enabled).length;
+  const activeLogText =
+    stream === "stdout" ? logsData?.stdout || td.emptyLog : logsData?.stderr || td.emptyLog;
+  const activeLogPath = stream === "stdout" ? logsData?.logOutPath : logsData?.logErrPath;
 
   return (
-    <div className="reins-stack">
-      <Card>
-        <CardHeader
-          title={td.healthTitle}
-          titleAs="h2"
-          description={td.healthDesc}
-          action={
+    <div className="reins-stack" style={{ flex: 1 }}>
+      <div className="reins-section-label">
+        <span>{td.sectionService}</span>
+      </div>
+      <div className="reins-group">
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <div className="reins-setting-title">
+              <span
+                className="reins-led"
+                data-state={svc?.running ? "ok" : svc?.installed ? "warn" : "off"}
+              />
+              <span>{td.daemonLabel}</span>
+              <Badge
+                size="sm"
+                tone={svc?.running ? "success" : svc?.installed ? "warning" : "neutral"}
+              >
+                {svc?.running ? td.svcRunning : svc?.installed ? td.svcInstalled : td.svcUninstalled}
+              </Badge>
+            </div>
+            <div className="reins-setting-sub reins-mono">
+              {svc?.manager || "—"} · PID {svc?.pid ?? "—"}
+            </div>
+          </div>
+
+          <div className="reins-setting-ctrl">
+            <Button variant="secondary" size="sm" loading={busy} onClick={() => void installService()}>
+              {td.installBtn}
+            </Button>
+            <Button variant="secondary" size="sm" loading={busy} onClick={() => void restartService()}>
+              {td.restartBtn}
+            </Button>
+            <AlertDialog
+              open={uninstallOpen}
+              onOpenChange={setUninstallOpen}
+              trigger={
+                <Button variant="destructive" size="sm">
+                  {td.uninstallBtn}
+                </Button>
+              }
+              title={td.uninstallTitle}
+              description={td.uninstallDesc}
+              confirmLabel={td.uninstallConfirm}
+              cancelLabel={cancelLabel}
+              onConfirm={uninstallService}
+            />
+          </div>
+        </div>
+
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <div className="reins-setting-title">
+              <span className="reins-led" data-state="ok" />
+              <span>{td.proxyLabel}</span>
+              <Badge size="sm" tone="success">
+                {td.proxyOnline}
+              </Badge>
+            </div>
+            <div className="reins-setting-sub reins-mono">
+              {status?.proxyOrigin || "—"} · {svc?.cliInstalled ? svc.cliPath : td.svcCliMissing} ·{" "}
+              {td.rpcLabel}: {status?.t3.effectiveOrigin || "—"}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="reins-log-panel dark" data-theme="dark">
+        <div className="reins-log-bar">
+          <SegmentedControl
+            aria-label="Log stream"
+            variant="tray"
+            size="sm"
+            value={stream}
+            onChange={(v) => setStream(v as "stdout" | "stderr")}
+            options={[
+              { value: "stdout", label: td.stdoutTab },
+              { value: "stderr", label: td.stderrTab },
+            ]}
+          />
+          <span className="reins-log-path" title={activeLogPath}>
+            {activeLogPath || ""}
+          </span>
+          <div className="reins-row">
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => void onReload().then(() => toast.success(td.recheckToast))}
+              onClick={() => void copyText(activeLogText).then(() => toast.success(td.logsCopied))}
             >
-              {td.recheck}
+              {td.copyLogsBtn}
             </Button>
-          }
-        />
-        <CardContent>
-          <div className="reins-kv-grid">
-            <div className="reins-kv-box">
-              <div className="reins-kv-top">
-                <span className="reins-kv-label">{td.proxyLabel}</span>
-                <Badge size="sm" tone="success" dot>
-                  {td.proxyOnline}
-                </Badge>
-              </div>
-              <span className="reins-kv-val reins-mono">{status?.proxyOrigin || "—"}</span>
-            </div>
-            <div className="reins-kv-box">
-              <div className="reins-kv-top">
-                <span className="reins-kv-label">{td.rpcLabel}</span>
-                <Badge size="sm" tone={status?.t3.connected ? "success" : "warning"} dot>
-                  {status?.t3.connected ? td.rpcConnected : td.rpcDisconnected}
-                </Badge>
-              </div>
-              <span className="reins-kv-val reins-mono">{status?.t3.effectiveOrigin || td.rpcMissing}</span>
-            </div>
-            <div className="reins-kv-box">
-              <div className="reins-kv-top">
-                <span className="reins-kv-label">{td.tunnelLabel}</span>
-                <Badge size="sm" tone={status?.tunnel.status === "running" ? "success" : "neutral"} dot>
-                  {status?.tunnel.mode || "off"} · {status?.tunnel.status || "stopped"}
-                </Badge>
-              </div>
-              <span className="reins-kv-val reins-mono">{status?.tunnel.publicUrl || td.tunnelLocalOnly}</span>
-            </div>
-            <div className="reins-kv-box">
-              <div className="reins-kv-top">
-                <span className="reins-kv-label">{td.akEntriesLabel}</span>
-                <Badge size="sm" tone={status?.accessKey.enabled ? "success" : "warning"} dot>
-                  {status?.accessKey.enabled ? td.akOn : td.akOff}
-                </Badge>
-              </div>
-              <span className="reins-kv-val">
-                {td.onlinePrefix}
-                {activeEntries} / {entries.length}
-              </span>
-            </div>
+            <Button variant="secondary" size="sm" onClick={() => void loadLogs(true)}>
+              {td.logsBtn}
+            </Button>
           </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title={td.daemonTitle}
-          titleAs="h2"
-          description={td.daemonDesc}
-          action={
-            <Badge
-              tone={svc?.running ? "success" : svc?.installed ? "warning" : "neutral"}
-              live={Boolean(svc?.running)}
-              dot={!svc?.running}
-            >
-              {svc?.running ? td.svcRunning : svc?.installed ? td.svcInstalled : td.svcUninstalled}
-            </Badge>
-          }
-        />
-        <CardContent>
-          <div className="reins-stack">
-            <div className="reins-kv-grid">
-              <div className="reins-kv-box">
-                <span className="reins-kv-label">{td.svcManager}</span>
-                <span className="reins-kv-val reins-mono">{svc?.manager || "—"}</span>
-              </div>
-              <div className="reins-kv-box">
-                <span className="reins-kv-label">{td.svcPid}</span>
-                <span className="reins-kv-val reins-mono">{svc?.pid ?? "—"}</span>
-              </div>
-              <div className="reins-kv-box">
-                <span className="reins-kv-label">{td.svcCli}</span>
-                <span className="reins-kv-val reins-mono">{svc?.cliInstalled ? svc.cliPath : td.svcCliMissing}</span>
-              </div>
-            </div>
-            <CodeBlock
-              language="bash"
-              filename="daemon-logs"
-              maxHeight={300}
-              code={logsText}
-              onCopy={() => toast.success(td.logsCopied)}
-            />
-          </div>
-        </CardContent>
-        <CardFooter>
-          <Button size="sm" loading={busy} onClick={() => void installService()}>
-            {td.installBtn}
-          </Button>
-          <Button variant="secondary" size="sm" loading={busy} onClick={() => void restartService()}>
-            {td.restartBtn}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => void loadLogs(true)}>
-            {td.logsBtn}
-          </Button>
-          <AlertDialog
-            open={uninstallOpen}
-            onOpenChange={setUninstallOpen}
-            trigger={
-              <Button variant="destructive" size="sm" style={{ marginInlineStart: "auto" }}>
-                {td.uninstallBtn}
-              </Button>
-            }
-            title={td.uninstallTitle}
-            description={td.uninstallDesc}
-            confirmLabel={td.uninstallConfirm}
-            cancelLabel={cancelLabel}
-            onConfirm={uninstallService}
-          />
-        </CardFooter>
-      </Card>
+        </div>
+        <pre className="reins-log-pre">{activeLogText}</pre>
+      </div>
     </div>
   );
 }

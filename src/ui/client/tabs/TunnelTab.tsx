@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge-clean";
 import { Button } from "@/components/ui/button-clean";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card-clean";
 import { CodeBlock } from "@/components/ui/code-block-clean";
 import { AlertDialog, Dialog } from "@/components/ui/dialog-clean";
 import { SegmentedControl } from "@/components/ui/segmented-control-clean";
@@ -51,8 +50,10 @@ export function TunnelTab({
 
   const [generatedAk, setGeneratedAk] = useState<string | null>(null);
   const [customAk, setCustomAk] = useState("");
+  const [customAkOpen, setCustomAkOpen] = useState(false);
   const [clearAkOpen, setClearAkOpen] = useState(false);
 
+  const [mobileModalOpen, setMobileModalOpen] = useState(false);
   const [mobileLabel, setMobileLabel] = useState("iPhone / Android App");
   const [mobilePair, setMobilePair] = useState<{ pairingUrl: string; deepLinkUrl: string } | null>(null);
   const [mobileBusy, setMobileBusy] = useState(false);
@@ -141,6 +142,7 @@ export function TunnelTab({
         body: JSON.stringify({ customKey: customAk, enabled: true }),
       });
       setCustomAk("");
+      setCustomAkOpen(false);
       toast.success(tt.akCustomToast);
       await onReload();
     } catch (err) {
@@ -187,16 +189,16 @@ export function TunnelTab({
   }
 
   const modeOptions: SelectOption[] = [
-    { value: "off", label: tt.modes.offLabel, description: tt.modes.offDesc },
-    { value: "quick", label: tt.modes.quickLabel, description: tt.modes.quickDesc },
-    { value: "named", label: tt.modes.namedLabel, description: tt.modes.namedDesc },
-    { value: "external", label: tt.modes.externalLabel, description: tt.modes.externalDesc },
+    { value: "off", label: tt.modes.offLabel },
+    { value: "quick", label: tt.modes.quickLabel },
+    { value: "named", label: tt.modes.namedLabel },
+    { value: "external", label: tt.modes.externalLabel },
   ];
 
   const protocolOptions: SelectOption[] = [
-    { value: "auto", label: tt.protocols.autoLabel, description: tt.protocols.autoDesc },
-    { value: "http2", label: tt.protocols.http2Label, description: tt.protocols.http2Desc },
-    { value: "quic", label: tt.protocols.quicLabel, description: tt.protocols.quicDesc },
+    { value: "auto", label: tt.protocols.autoLabel },
+    { value: "http2", label: tt.protocols.http2Label },
+    { value: "quic", label: tt.protocols.quicLabel },
   ];
 
   const guideSteps: Record<"quick" | "named" | "ai", GuideStepItem[]> = {
@@ -251,230 +253,295 @@ export function TunnelTab({
     ],
   };
 
+  const isRunning = tun?.status === "running" && Boolean(tun?.publicUrl);
+
   return (
     <div className="reins-stack">
-      {tun?.status === "running" && tun.publicUrl && (
+      {isRunning ? (
         <div className="reins-live-banner">
           <div className="reins-live-banner-left">
             <span className="reins-led" data-state="ok" />
             <Badge tone="success" size="sm">
-              {tt.liveBannerBadge}
+              {tt.running}
             </Badge>
-            <span className="reins-live-url reins-selectable">{tun.publicUrl}</span>
+            <span className="reins-live-url reins-selectable">{tun!.publicUrl}</span>
           </div>
           <div className="reins-row">
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => void copyText(tun.publicUrl || "").then(() => toast.success(tb.copiedUrl))}
+              onClick={() => void copyText(tun!.publicUrl || "").then(() => toast.success(tb.copiedUrl))}
             >
               {tb.copyUrl}
             </Button>
-            <a className="reins-secondary-link" href={tun.publicUrl} target="_blank" rel="noopener">
+            <a className="reins-secondary-link" href={tun!.publicUrl!} target="_blank" rel="noopener">
               {tb.openPublic}
             </a>
+            <Button variant="secondary" size="sm" onClick={() => setMobileModalOpen(true)}>
+              {tt.mobileBtn}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="reins-group">
+          <div className="reins-setting-row">
+            <div className="reins-setting-meta">
+              <span className="reins-setting-title">
+                <span className="reins-led" data-state={tun?.status === "error" ? "err" : "off"} />
+                <span>{tt.offlineBanner}</span>
+              </span>
+            </div>
+            <div className="reins-setting-ctrl">
+              <Button variant="secondary" size="sm" onClick={() => setMobileModalOpen(true)}>
+                {tt.mobileBtn}
+              </Button>
+            </div>
           </div>
         </div>
       )}
 
-      <div className="reins-grid-2">
-        <Card>
-          <CardHeader
-            title={tt.title}
-            titleAs="h2"
-            description={tt.desc}
-            action={
-              tun?.status === "running" && tun.publicUrl ? (
-                <Badge tone="success" dot>
-                  {tt.running}
-                </Badge>
-              ) : tun?.status === "error" ? (
-                <Badge tone="danger" dot>
-                  {tt.error}
-                </Badge>
-              ) : (
-                <Badge tone="neutral" dot>
-                  {tun?.mode === "off" ? tt.closed : tun?.status || tt.ready}
-                </Badge>
-              )
-            }
-          />
-          <CardContent>
-            <div className="reins-stack">
-              <Select label={tt.modeLabel} options={modeOptions} value={mode} onChange={setMode} />
-              {mode === "named" && (
-                <>
-                  <TextField
-                    label={tt.tokenLabel}
-                    type="password"
-                    value={namedToken}
-                    onChange={(e) => setNamedToken(e.target.value)}
-                    placeholder="eyJh..."
-                  />
-                  <TextField
-                    label={tt.hostnameLabel}
-                    hint={tt.hostnameHint}
-                    value={namedHostname}
-                    onChange={(e) => setNamedHostname(e.target.value)}
-                    placeholder={suggestedHost}
-                  />
-                </>
-              )}
-              {mode === "external" && (
+      <div className="reins-section-label">
+        <span>{tt.sectionTunnel}</span>
+      </div>
+      <div className="reins-group">
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <span className="reins-setting-title">{tt.modeLabel}</span>
+          </div>
+          <div className="reins-ctrl-w">
+            <Select aria-label={tt.modeLabel} options={modeOptions} value={mode} onChange={setMode} />
+          </div>
+        </div>
+
+        {mode === "named" && (
+          <>
+            <div className="reins-setting-row">
+              <div className="reins-setting-meta">
+                <span className="reins-setting-title">{tt.hostnameLabel}</span>
+              </div>
+              <div className="reins-ctrl-w">
                 <TextField
-                  label={tt.externalLabel}
-                  value={externalUrl}
-                  onChange={(e) => setExternalUrl(e.target.value)}
-                  placeholder={`https://${suggestedHost}`}
+                  aria-label={tt.hostnameLabel}
+                  value={namedHostname}
+                  onChange={(e) => setNamedHostname(e.target.value)}
+                  placeholder={suggestedHost}
                 />
-              )}
-              <Select label={tt.protocolLabel} options={protocolOptions} value={protocol} onChange={setProtocol} />
-              <Switch
-                placement="end"
-                label={tt.autoStartLabel}
-                checked={autoStart}
-                onChange={(e) => setAutoStart(e.target.checked)}
-              />
-              {tun?.publicUrl && tun.status !== "running" && (
-                <TextField label={tt.publicUrlLabel} readOnly copyable value={tun.publicUrl} />
-              )}
+              </div>
             </div>
-          </CardContent>
-          <CardFooter>
-            <span>
+            <div className="reins-setting-row">
+              <div className="reins-setting-meta">
+                <span className="reins-setting-title">{tt.tokenLabel}</span>
+              </div>
+              <div className="reins-ctrl-w">
+                <TextField
+                  aria-label={tt.tokenLabel}
+                  type="password"
+                  value={namedToken}
+                  onChange={(e) => setNamedToken(e.target.value)}
+                  placeholder="eyJh..."
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {mode === "external" && (
+          <div className="reins-setting-row">
+            <div className="reins-setting-meta">
+              <span className="reins-setting-title">{tt.externalLabel}</span>
+            </div>
+            <div className="reins-ctrl-w">
+              <TextField
+                aria-label={tt.externalLabel}
+                value={externalUrl}
+                onChange={(e) => setExternalUrl(e.target.value)}
+                placeholder={`https://${suggestedHost}`}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <span className="reins-setting-title">{tt.protocolLabel}</span>
+          </div>
+          <div className="reins-ctrl-w">
+            <Select aria-label={tt.protocolLabel} options={protocolOptions} value={protocol} onChange={setProtocol} />
+          </div>
+        </div>
+
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <span className="reins-setting-title">{tt.autoStartLabel}</span>
+          </div>
+          <div className="reins-setting-ctrl">
+            <Switch aria-label={tt.autoStartLabel} checked={autoStart} onChange={(e) => setAutoStart(e.target.checked)} />
+          </div>
+        </div>
+
+        <div className="reins-group-foot">
+          <div className="reins-row">
+            <span className="reins-mono">
               {tun?.cloudflaredAvailable
                 ? `cloudflared ${tun.cloudflaredVersion || tt.ready}`
                 : tt.cfMissing}
             </span>
-            <div className="reins-row" style={{ marginInlineStart: "auto" }}>
-              <Button variant="secondary" size="sm" loading={savingTunnel} onClick={() => void saveTunnel()}>
-                {tt.save}
+            <Button variant="ghost" size="sm" loading={installingCf} onClick={() => void installCloudflared()}>
+              {tt.checkBin}
+            </Button>
+          </div>
+          <div className="reins-row">
+            <Button variant="secondary" size="sm" loading={savingTunnel} onClick={() => void saveTunnel()}>
+              {tt.save}
+            </Button>
+            {tun?.status === "running" ? (
+              <Button variant="destructive" size="sm" onClick={() => void stopTunnel()}>
+                {tt.stop}
               </Button>
-              {tun?.status === "running" ? (
-                <Button variant="destructive" size="sm" onClick={() => void stopTunnel()}>
-                  {tt.stop}
-                </Button>
-              ) : (
-                <Button size="sm" loading={startingTunnel} onClick={() => void startTunnel()}>
-                  {tt.start}
-                </Button>
-              )}
-              <Button variant="ghost" size="sm" loading={installingCf} onClick={() => void installCloudflared()}>
-                {tt.checkBin}
+            ) : (
+              <Button size="sm" loading={startingTunnel} onClick={() => void startTunnel()}>
+                {tt.start}
               </Button>
-            </div>
-          </CardFooter>
-        </Card>
-
-        <div className="reins-stack">
-          <Card>
-            <CardHeader
-              title={tt.akTitle}
-              titleAs="h2"
-              description={tt.akDesc}
-              action={
-                <Badge tone={ak?.enabled ? "success" : "warning"} dot>
-                  {ak?.enabled ? tt.akProtected : tt.akDisabled}
-                </Badge>
-              }
-            />
-            <CardContent>
-              <div className="reins-stack">
-                <Switch
-                  placement="end"
-                  label={tt.akEnableLabel}
-                  description={ak?.envOverrideActive ? tt.akEnvDesc : undefined}
-                  checked={Boolean(ak?.enabled)}
-                  onChange={(e) => void toggleAccessKey(e.target.checked)}
-                />
-                {generatedAk && <TextField label={tt.akGeneratedLabel} readOnly copyable value={generatedAk} />}
-                <TextField
-                  label={tt.akCustomLabel}
-                  type="password"
-                  value={customAk}
-                  onChange={(e) => setCustomAk(e.target.value)}
-                  placeholder={tt.akCustomPlaceholder}
-                />
-              </div>
-            </CardContent>
-            <CardFooter>
-              <Button size="sm" onClick={() => void generateAccessKey()}>
-                {tt.akGenBtn}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => void saveCustomAccessKey()}>
-                {tt.akSaveBtn}
-              </Button>
-              <AlertDialog
-                open={clearAkOpen}
-                onOpenChange={setClearAkOpen}
-                trigger={
-                  <Button variant="destructive" size="sm" style={{ marginInlineStart: "auto" }}>
-                    {tt.akClearBtn}
-                  </Button>
-                }
-                title={tt.akClearTitle}
-                description={tt.akClearDesc}
-                confirmLabel={tt.akClearBtn}
-                cancelLabel={cancelLabel}
-                onConfirm={clearAccessKey}
-              />
-            </CardFooter>
-          </Card>
-
-          <Card>
-            <CardHeader title={tt.mobileTitle} titleAs="h2" description={tt.mobileDesc} />
-            <CardContent>
-              <div className="reins-stack">
-                <TextField
-                  label={tt.mobileLabel}
-                  value={mobileLabel}
-                  onChange={(e) => setMobileLabel(e.target.value)}
-                  placeholder="iPhone / Android App"
-                />
-                {mobilePair && (
-                  <>
-                    <TextField label={tt.mobilePairUrl} readOnly copyable value={mobilePair.pairingUrl} />
-                    <TextField label="Deep Link" readOnly copyable value={mobilePair.deepLinkUrl} />
-                  </>
-                )}
-              </div>
-            </CardContent>
-            <CardFooter>
-              <span>{tt.mobileNeedTunnel}</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={mobileBusy}
-                style={{ marginInlineStart: "auto" }}
-                onClick={() => void createMobilePair()}
-              >
-                {tt.mobileGenBtn}
-              </Button>
-            </CardFooter>
-          </Card>
+            )}
+          </div>
         </div>
       </div>
 
-      <VisualStepGuide
-        locale={locale}
-        title={tt.guideTitle}
-        description={tt.guideDesc}
-        open={guideOpen}
-        onOpenChange={onGuideOpenChange}
-        topControls={
-          <div style={{ marginTop: 10 }}>
-            <SegmentedControl
-              aria-label={tt.guideModesAria}
-              size="sm"
-              value={guideMode}
-              onChange={(v) => setGuideMode(v as "quick" | "named" | "ai")}
-              options={[
-                { value: "quick", label: tt.guideQuick },
-                { value: "named", label: tt.guideNamed },
-                { value: "ai", label: tt.guideAi },
-              ]}
+      <div className="reins-section-label">
+        <span>{tt.sectionGate}</span>
+      </div>
+      <div className="reins-group">
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <span className="reins-setting-title">{tt.akEnableLabel}</span>
+            <span className="reins-setting-sub">
+              {ak?.envOverrideActive
+                ? tt.akEnvDesc
+                : ak?.enabled
+                  ? tt.akKeyConfigured
+                  : tt.akKeyDisabled}
+            </span>
+          </div>
+          <div className="reins-setting-ctrl">
+            <Switch
+              aria-label={tt.akEnableLabel}
+              checked={Boolean(ak?.enabled)}
+              onChange={(e) => void toggleAccessKey(e.target.checked)}
             />
           </div>
+        </div>
+
+        {generatedAk && (
+          <div className="reins-setting-row">
+            <div style={{ width: "100%" }}>
+              <TextField label={tt.akGeneratedLabel} readOnly copyable value={generatedAk} />
+            </div>
+          </div>
+        )}
+
+        <div className="reins-setting-row">
+          <div className="reins-setting-meta">
+            <span className="reins-setting-title">{tt.akManageLabel}</span>
+          </div>
+          <div className="reins-setting-ctrl">
+            <Button variant="secondary" size="sm" onClick={() => void generateAccessKey()}>
+              {tt.akGenBtn}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setCustomAkOpen(true)}>
+              {tt.akCustomBtn}
+            </Button>
+            <AlertDialog
+              open={clearAkOpen}
+              onOpenChange={setClearAkOpen}
+              trigger={
+                <Button variant="destructive" size="sm">
+                  {tt.akClearBtn}
+                </Button>
+              }
+              title={tt.akClearTitle}
+              description={tt.akClearDesc}
+              confirmLabel={tt.akClearBtn}
+              cancelLabel={cancelLabel}
+              onConfirm={clearAccessKey}
+            />
+          </div>
+        </div>
+      </div>
+
+      <Dialog
+        open={customAkOpen}
+        onOpenChange={setCustomAkOpen}
+        width="min(92vw, 420px)"
+        title={tt.akCustomTitle}
+        description={tt.akCustomDesc}
+      >
+        <div className="reins-stack">
+          <TextField
+            label={tt.akCustomLabel}
+            type="password"
+            value={customAk}
+            onChange={(e) => setCustomAk(e.target.value)}
+            placeholder={tt.akCustomPlaceholder}
+            autoFocus
+          />
+          <div className="reins-row" style={{ justifyContent: "flex-end" }}>
+            <Button variant="secondary" size="sm" onClick={() => setCustomAkOpen(false)}>
+              {cancelLabel}
+            </Button>
+            <Button size="sm" onClick={() => void saveCustomAccessKey()}>
+              {tt.akSaveBtn}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={mobileModalOpen}
+        onOpenChange={setMobileModalOpen}
+        width="min(92vw, 480px)"
+        title={tt.mobileTitle}
+        description={tt.mobileDesc}
+      >
+        <div className="reins-stack">
+          <TextField
+            label={tt.mobileLabel}
+            value={mobileLabel}
+            onChange={(e) => setMobileLabel(e.target.value)}
+            placeholder="iPhone / Android App"
+          />
+          {mobilePair && (
+            <>
+              <TextField label={tt.mobilePairUrl} readOnly copyable value={mobilePair.pairingUrl} />
+              <TextField label="Deep Link" readOnly copyable value={mobilePair.deepLinkUrl} />
+            </>
+          )}
+          <div className="reins-row" style={{ justifyContent: "flex-end" }}>
+            <Button size="sm" loading={mobileBusy} onClick={() => void createMobilePair()}>
+              {tt.mobileGenBtn}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <VisualStepGuide
+        locale={locale}
+        asModal
+        open={guideOpen}
+        onOpenChange={onGuideOpenChange}
+        title={tt.guideTitle}
+        description={tt.guideDesc}
+        topControls={
+          <SegmentedControl
+            aria-label={tt.guideModesAria}
+            size="sm"
+            value={guideMode}
+            onChange={(v) => setGuideMode(v as "quick" | "named" | "ai")}
+            options={[
+              { value: "quick", label: tt.guideQuick },
+              { value: "named", label: tt.guideNamed },
+              { value: "ai", label: tt.guideAi },
+            ]}
+          />
         }
         steps={guideSteps[guideMode]}
       />
