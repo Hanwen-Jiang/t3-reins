@@ -1,7 +1,11 @@
+import { spawn } from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { AccessKeyService } from "../src/auth/accessKey.ts";
+import { EntryService } from "../src/entries/service.ts";
+import { ReinsProxyServer } from "../src/proxy.ts";
 import {
   buildLaunchdPlist,
   buildSystemdUnit,
@@ -11,16 +15,23 @@ import {
   DaemonServiceManager,
   LAUNCHD_LABEL,
 } from "../src/service/daemon.ts";
+import { ReinsStore } from "../src/store.ts";
+import { T3RpcClient } from "../src/t3Client.ts";
+import { CloudflareTunnelManager } from "../src/tunnel/cloudflared.ts";
 import { renderControlPanelHtml, renderLoginPageHtml } from "../src/ui/panelHtml.ts";
 
 describe("DaemonServiceManager & unit builders", () => {
   const dirs: string[] = [];
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const s of servers.splice(0)) await s.close();
+    for (const st of stores.splice(0)) st.close();
     for (const d of dirs.splice(0)) {
       NodeFS.rmSync(d, { recursive: true, force: true });
     }
   });
+  const servers: ReinsProxyServer[] = [];
+  const stores: ReinsStore[] = [];
 
   it("renders valid macOS launchd plist with XML escaping and KeepAlive/RunAtLoad", () => {
     const plist = buildLaunchdPlist({
@@ -143,5 +154,51 @@ describe("DaemonServiceManager & unit builders", () => {
     });
     expect(bundledSystemd).not.toContain("--experimental-strip-types");
     expect(bundledSystemd).toContain("/opt/t3-reins/dist/cli.mjs start --no-open");
+  });
+
+  it("handles `t3-reins open --no-open` and bare invocation without EADDRINUSE when running", async () => {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-reins-open-"));
+    dirs.push(dir);
+    const store = new ReinsStore(NodePath.join(dir, "state.sqlite"), dir);
+    stores.push(store);
+    const t3Client = new T3RpcClient({ store, t3HomeDir: NodePath.join(dir, "missing-t3") });
+    const tunnel = new CloudflareTunnelManager({ store, dataDir: dir, localPort: 0 });
+    const proxy = new ReinsProxyServer({
+      host: "127.0.0.1",
+      port: 0,
+      t3Client,
+      tunnel,
+      accessKey: new AccessKeyService(store),
+      entries: new EntryService(store, t3Client),
+      daemon: new DaemonServiceManager({
+        projectRoot: process.cwd(),
+        dataDir: dir,
+        defaultPort: 0,
+        defaultHost: "127.0.0.1",
+      }),
+    });
+    servers.push(proxy);
+    const port = await proxy.listen();
+
+    const runCli = (args: string[]) =>
+      new Promise<{ code: number; stdout: string }>((resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          ["--no-warnings", "--experimental-strip-types", "src/cli.ts", ...args],
+          { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] },
+        );
+        const out: Buffer[] = [];
+        child.stdout.on("data", (c: Buffer) => out.push(c));
+        child.on("error", reject);
+        child.on("close", (code) => resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8") }));
+      });
+
+    const openRes = await runCli(["open", "--no-open", "--port", String(port)]);
+    expect(openRes.code).toBe(0);
+    expect(openRes.stdout).toContain(`http://127.0.0.1:${port}/reins`);
+
+    const bareRes = await runCli(["--no-open", "--port", String(port)]);
+    expect(bareRes.code).toBe(0);
+    expect(bareRes.stdout).toContain(`http://127.0.0.1:${port}/reins`);
   });
 });

@@ -7,3 +7,7 @@ node_modules/
 secrets.json
 .DS_Store
 release/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/resources/
+.cache/

@@ -1,3 +1,4 @@
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
@@ -426,6 +427,44 @@ export class ReinsProxyServer {
         projects,
         providers,
       });
+      return;
+    }
+
+    if (pathname === "/api/reins/open-external" && method === "POST") {
+      if (!isLoopbackIp(req.socket.remoteAddress)) {
+        sendJson(res, 403, { error: "Loopback access only." });
+        return;
+      }
+      const body = await readJsonBody<{ url?: string }>(req);
+      const rawUrl = String(body.url ?? "").trim();
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(rawUrl);
+      } catch {
+        sendJson(res, 400, { error: "Invalid external URL." });
+        return;
+      }
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        sendJson(res, 400, { error: "Only http and https URLs are supported." });
+        return;
+      }
+      if (process.platform === "darwin") {
+        NodeChildProcess.spawn("open", [parsedUrl.toString()], {
+          stdio: "ignore",
+          detached: true,
+        }).unref();
+      } else if (process.platform === "linux") {
+        NodeChildProcess.spawn("xdg-open", [parsedUrl.toString()], {
+          stdio: "ignore",
+          detached: true,
+        }).unref();
+      } else if (process.platform === "win32") {
+        NodeChildProcess.spawn("cmd", ["/c", "start", "", parsedUrl.toString()], {
+          stdio: "ignore",
+          detached: true,
+        }).unref();
+      }
+      sendJson(res, 200, { opened: true });
       return;
     }
 

@@ -3777,7 +3777,7 @@ var require_websocket_server = __commonJS({
 });
 
 // src/cli.ts
-import * as NodeChildProcess4 from "node:child_process";
+import * as NodeChildProcess5 from "node:child_process";
 import * as NodeOS5 from "node:os";
 import * as NodePath9 from "node:path";
 import * as NodeUrl2 from "node:url";
@@ -4966,13 +4966,13 @@ function parseInlineDocxElements(line) {
   const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\))/g;
   let lastIdx = 0;
   let match;
-  const pushText = (content, style2) => {
+  const pushText = (content, style) => {
     if (!content) return;
     for (const part of chunkRunes(content, 1800)) {
       elements.push({
         text_run: {
           content: part,
-          ...style2 ? { text_element_style: style2 } : {}
+          ...style ? { text_element_style: style } : {}
         }
       });
     }
@@ -9757,6 +9757,7 @@ async function migrateAntigravity(options = {}) {
 }
 
 // src/proxy.ts
+import * as NodeChildProcess2 from "node:child_process";
 import * as NodeFS3 from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
@@ -10149,6 +10150,43 @@ var ReinsProxyServer = class {
       });
       return;
     }
+    if (pathname === "/api/reins/open-external" && method === "POST") {
+      if (!isLoopbackIp(req.socket.remoteAddress)) {
+        sendJson(res, 403, { error: "Loopback access only." });
+        return;
+      }
+      const body = await readJsonBody(req);
+      const rawUrl = String(body.url ?? "").trim();
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawUrl);
+      } catch {
+        sendJson(res, 400, { error: "Invalid external URL." });
+        return;
+      }
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        sendJson(res, 400, { error: "Only http and https URLs are supported." });
+        return;
+      }
+      if (process.platform === "darwin") {
+        NodeChildProcess2.spawn("open", [parsedUrl.toString()], {
+          stdio: "ignore",
+          detached: true
+        }).unref();
+      } else if (process.platform === "linux") {
+        NodeChildProcess2.spawn("xdg-open", [parsedUrl.toString()], {
+          stdio: "ignore",
+          detached: true
+        }).unref();
+      } else if (process.platform === "win32") {
+        NodeChildProcess2.spawn("cmd", ["/c", "start", "", parsedUrl.toString()], {
+          stdio: "ignore",
+          detached: true
+        }).unref();
+      }
+      sendJson(res, 200, { opened: true });
+      return;
+    }
     if (pathname === "/api/reins/service/status" && method === "GET") {
       if (!this.daemon) {
         sendJson(res, 501, { error: "Daemon manager is unavailable in this mode." });
@@ -10517,7 +10555,7 @@ var ReinsProxyServer = class {
 };
 
 // src/service/daemon.ts
-import * as NodeChildProcess2 from "node:child_process";
+import * as NodeChildProcess3 from "node:child_process";
 import * as NodeFS4 from "node:fs";
 import * as NodeOS2 from "node:os";
 import * as NodePath5 from "node:path";
@@ -10675,7 +10713,7 @@ function readTailLines(filePath, maxLines) {
 }
 function execSafe(cmd, args) {
   try {
-    const res = NodeChildProcess2.spawnSync(cmd, args, {
+    const res = NodeChildProcess3.spawnSync(cmd, args, {
       encoding: "utf8",
       timeout: 1e4
     });
@@ -12519,1397 +12557,8 @@ var T3RpcClient = class {
   }
 };
 
-// src/tui/app.ts
-import * as NodeReadline from "node:readline";
-
-// src/tui/i18n.ts
-function detectDefaultTuiLocale(explicit) {
-  if (explicit === "en" || explicit === "zh") return explicit;
-  const envLang = `${process.env.LC_ALL ?? ""} ${process.env.LC_MESSAGES ?? ""} ${process.env.LANG ?? ""}`;
-  return /zh/i.test(envLang) ? "zh" : "en";
-}
-var TUI_MESSAGES = {
-  en: {
-    appTitle: "T3 Reins \xB7 SuperAgent TUI",
-    modeDaemon: "Daemon",
-    modeEmbedded: "Embedded",
-    tabs: ["1 Connect", "2 Tunnel & Auth", "3 Entry Points", "4 Daemon & Logs"],
-    pills: {
-      t3Connected: "T3: Connected",
-      t3Pending: "T3: Unpaired",
-      t3Missing: "T3: Missing",
-      tunnelOn: "Tunnel: Live",
-      tunnelOff: "Tunnel: Off",
-      akOn: "Key: On",
-      akOff: "Key: Off",
-      svcOn: "Svc: Running",
-      svcOff: "Svc: Stopped"
-    },
-    legendMain: "1-4 / Tab Switch \xB7 \u2191\u2193 / j k Select \xB7 Enter Run \xB7 l EN/\u4E2D\u6587 \xB7 r Refresh \xB7 q Quit",
-    legendPrompt: "Type value (Enter submit \xB7 Esc cancel \xB7 Backspace delete \xB7 Ctrl+U clear)",
-    legendOverlay: "\u2191\u2193 / PgUp PgDn Scroll \xB7 Esc / Enter Close",
-    actionsHeading: "Actions",
-    connect: {
-      heading: "Local T3 Code Bridge (WS RPC v2)",
-      origin: "Origin",
-      version: "Server",
-      status: "Status",
-      connectedVal: "Connected & Paired",
-      pendingVal: "Discovered (Needs Pairing)",
-      missingVal: "Not Discovered",
-      projectsLabel: "Workspaces",
-      providersLabel: "Harnesses",
-      noProjects: "No synced workspaces yet.",
-      pairPromptTitle: "Paste T3 Code Pairing URL or Token",
-      pairPromptPlaceholder: "http://127.0.0.1:3773/#token=...",
-      originPromptTitle: "Enter T3 Code Origin URL",
-      originPromptPlaceholder: "http://127.0.0.1:3773",
-      pairedToast: "Paired with T3 Code",
-      disconnectedToast: "Cleared pairing credentials",
-      refreshedToast: "Status refreshed",
-      actions: {
-        pair: "Pair with T3 Code URL / Token",
-        setOrigin: "Bind Custom T3 Origin",
-        disconnect: "Clear Pairing Credentials",
-        refresh: "Refresh Discovery"
-      }
-    },
-    tunnel: {
-      heading: "Remote Gateway & Access Key Gate",
-      modeLabel: "Mode",
-      statusLabel: "State",
-      publicUrlLabel: "Public URL",
-      suggestedLabel: "Suggested",
-      cloudflaredLabel: "cloudflared",
-      akLabel: "Access Key",
-      latestKeyLabel: "New Key",
-      latestMobileLabel: "Mobile Link",
-      localOnly: "Localhost only",
-      missingBin: "Not installed",
-      akOnDesc: "Enabled (required on remote origins)",
-      akOffDesc: "Disabled (open if tunnel is live!)",
-      aiPromptTitle: "Cloudflare Tunnel AI Setup Prompt",
-      namedHostPrompt: "Custom Hostname (e.g. t3-macbook-air.your-domain.com)",
-      namedTokenPrompt: "Cloudflare Tunnel Token (eyJh...)",
-      customAkPrompt: "Custom Access Key (min 8 chars)",
-      mobileLabelPrompt: "Mobile Device Label",
-      quickStartedToast: "Quick Tunnel launching...",
-      namedStartedToast: "Named Tunnel saved & starting",
-      stoppedToast: "Tunnel stopped",
-      startedToast: "Tunnel starting...",
-      cfReadyToast: "cloudflared ready",
-      akGeneratedToast: "Generated & enabled Access Key",
-      akSavedToast: "Saved custom Access Key",
-      akToggledToast: "Updated Access Key gate",
-      mobileCreatedToast: "Generated mobile pairing link",
-      actions: {
-        quickStart: "Launch Quick Tunnel (*.trycloudflare.com)",
-        namedSetup: "Configure & Start Named Tunnel",
-        toggleRunStart: "Start Tunnel",
-        toggleRunStop: "Stop Tunnel",
-        checkCloudflared: "Check / Install cloudflared",
-        genAk: "Generate Random Access Key",
-        customAk: "Set Custom Access Key",
-        toggleAk: "Toggle Access Key Gate",
-        mobilePair: "Generate Mobile Pairing Link",
-        aiPrompt: "View Cloudflare AI Setup Prompt"
-      }
-    },
-    entries: {
-      heading: "SuperAgent Multi-Channel Entry Points",
-      countPrefix: "Configured",
-      emptyHint: "No entry points yet. Use an action below to add Feishu, Webhook, Telegram, or Slack.",
-      selectedMarker: "*",
-      noSelectionToast: "Select or create an entry point first",
-      simTitle: "Entry Simulation Output",
-      inspectTitle: "Entry Triggers & Deliveries",
-      createdSecretTitle: "Entry Point Created (Save Secret Once)",
-      rotatedSecretTitle: "Rotated Entry Secret",
-      newNamePrompt: "Entry Display Name",
-      feishuAppIdPrompt: "Feishu App ID (cli_...)",
-      feishuSecretPrompt: "Feishu App Secret",
-      tgTokenPrompt: "Telegram Bot Token",
-      slackTokenPrompt: "Slack Bot Token (xoxb-...)",
-      slackSigningPrompt: "Slack Signing Secret",
-      simTextPrompt: "Message to simulate",
-      createdToast: "Created entry point",
-      toggledToast: "Updated entry state",
-      deletedToast: "Deleted entry point",
-      rotatedToast: "Rotated entry secret",
-      actions: {
-        newFeishu: "+ New Feishu / Lark Bot",
-        newWebhook: "+ New Generic Webhook (CI / Alerts)",
-        newTelegram: "+ New Telegram Bot",
-        newSlack: "+ New Slack App",
-        toggleSelected: "Start / Stop Selected Entry",
-        simulateSelected: "Simulate Routing (/reins help)",
-        inspectSelected: "Inspect Triggers & Deliveries",
-        rotateSelected: "Rotate Bearer Secret",
-        deleteSelected: "Delete Selected Entry"
-      }
-    },
-    doctor: {
-      heading: "System Health & Cross-OS Service",
-      gatewayLabel: "Gateway",
-      rpcLabel: "T3 RPC",
-      tunnelLabel: "Tunnel",
-      serviceLabel: "Service",
-      cliLabel: "Global CLI",
-      logsHeading: "Recent Daemon Logs",
-      logsEmpty: "(No daemon logs yet)",
-      installedToast: "Installed & started background daemon",
-      restartedToast: "Daemon restart requested",
-      uninstalledToast: "Stopped & uninstalled daemon",
-      logsRefreshedToast: "Logs refreshed",
-      actions: {
-        install: "Install & Enable Auto-Start Service",
-        restart: "Restart Background Service",
-        refreshLogs: "Refresh Logs",
-        uninstall: "Uninstall Background Service"
-      }
-    },
-    cancelledToast: "Cancelled",
-    errorPrefix: "Error: "
-  },
-  zh: {
-    appTitle: "T3 Reins \xB7 SuperAgent \u7EC8\u7AEF\u63A7\u5236\u53F0",
-    modeDaemon: "\u540E\u53F0\u5E38\u9A7B",
-    modeEmbedded: "\u5185\u5D4C\u6A21\u5F0F",
-    tabs: ["1 \u8FDE\u63A5 T3", "2 \u96A7\u9053\u4E0E\u5BC6\u94A5", "3 \u591A\u6E20\u9053\u5165\u53E3", "4 \u5B88\u62A4\u4E0E\u65E5\u5FD7"],
-    pills: {
-      t3Connected: "T3: \u5DF2\u8FDE\u63A5",
-      t3Pending: "T3: \u5F85\u914D\u5BF9",
-      t3Missing: "T3: \u672A\u53D1\u73B0",
-      tunnelOn: "\u96A7\u9053: \u5728\u7EBF",
-      tunnelOff: "\u96A7\u9053: \u5173\u95ED",
-      akOn: "\u5BC6\u94A5: \u5DF2\u542F",
-      akOff: "\u5BC6\u94A5: \u672A\u542F",
-      svcOn: "\u5E38\u9A7B: \u8FD0\u884C\u4E2D",
-      svcOff: "\u5E38\u9A7B: \u672A\u8FD0\u884C"
-    },
-    legendMain: "1-4 / Tab \u5207\u6362\u9875\u7B7E \xB7 \u2191\u2193 / j k \u9009\u62E9 \xB7 Enter \u6267\u884C \xB7 l EN/\u4E2D\u6587 \xB7 r \u5237\u65B0 \xB7 q \u9000\u51FA",
-    legendPrompt: "\u8BF7\u8F93\u5165\u5185\u5BB9 (Enter \u63D0\u4EA4 \xB7 Esc \u53D6\u6D88 \xB7 Backspace \u9000\u683C \xB7 Ctrl+U \u6E05\u7A7A)",
-    legendOverlay: "\u2191\u2193 / PgUp PgDn \u6EDA\u52A8 \xB7 Esc / Enter \u5173\u95ED\u5F39\u7A97",
-    actionsHeading: "\u53EF\u6267\u884C\u64CD\u4F5C",
-    connect: {
-      heading: "\u672C\u5730 T3 Code \u6865\u63A5\u72B6\u6001 (WS RPC v2)",
-      origin: "\u76EE\u6807\u5730\u5740",
-      version: "\u670D\u52A1\u7248\u672C",
-      status: "\u8FDE\u63A5\u72B6\u6001",
-      connectedVal: "\u5DF2\u8FDE\u63A5\u5E76\u5B8C\u6210\u914D\u5BF9",
-      pendingVal: "\u5DF2\u63A2\u6D4B\u5230\uFF08\u7B49\u5F85\u914D\u5BF9\uFF09",
-      missingVal: "\u6682\u672A\u53D1\u73B0\u672C\u5730 T3 Code",
-      projectsLabel: "\u5DE5\u4F5C\u533A\u9879\u76EE",
-      providersLabel: "\u53EF\u7528\u5F15\u64CE",
-      noProjects: "\u6682\u65E0\u540C\u6B65\u9879\u76EE\u3002",
-      pairPromptTitle: "\u7C98\u8D34 T3 Code \u4E00\u6B21\u6027\u914D\u5BF9\u94FE\u63A5\u6216 Token",
-      pairPromptPlaceholder: "http://127.0.0.1:3773/#token=...",
-      originPromptTitle: "\u8F93\u5165\u81EA\u5B9A\u4E49 T3 Code \u5730\u5740",
-      originPromptPlaceholder: "http://127.0.0.1:3773",
-      pairedToast: "\u5DF2\u5B8C\u6210\u4E0E T3 Code \u914D\u5BF9",
-      disconnectedToast: "\u5DF2\u6E05\u9664\u914D\u5BF9\u51ED\u636E",
-      refreshedToast: "\u72B6\u6001\u5DF2\u5237\u65B0",
-      actions: {
-        pair: "\u7C98\u8D34\u914D\u5BF9\u94FE\u63A5 / Token \u5B8C\u6210\u7ED1\u5B9A",
-        setOrigin: "\u624B\u52A8\u6307\u5B9A T3 Code \u5730\u5740",
-        disconnect: "\u6E05\u9664\u672C\u5730\u914D\u5BF9\u51ED\u636E",
-        refresh: "\u91CD\u65B0\u63A2\u6D4B\u72B6\u6001"
-      }
-    },
-    tunnel: {
-      heading: "\u8FDC\u7A0B\u7A7F\u900F\u96A7\u9053 & Access Key \u5BC6\u94A5\u9501",
-      modeLabel: "\u6A21\u5F0F",
-      statusLabel: "\u72B6\u6001",
-      publicUrlLabel: "\u516C\u7F51\u5165\u53E3",
-      suggestedLabel: "\u63A8\u8350\u547D\u540D",
-      cloudflaredLabel: "cloudflared",
-      akLabel: "\u5BC6\u94A5\u9501",
-      latestKeyLabel: "\u65B0\u5BC6\u94A5",
-      latestMobileLabel: "\u624B\u673A\u914D\u5BF9",
-      localOnly: "\u4EC5\u672C\u673A 127.0.0.1 \u8BBF\u95EE",
-      missingBin: "\u672A\u5B89\u88C5",
-      akOnDesc: "\u5DF2\u5F00\u542F\uFF08\u516C\u7F51\u8BBF\u95EE\u9700\u6821\u9A8C\uFF09",
-      akOffDesc: "\u672A\u5F00\u542F\uFF08\u5F00\u542F\u516C\u7F51\u96A7\u9053\u524D\u8BF7\u52A1\u5FC5\u542F\u7528\uFF09",
-      aiPromptTitle: "Cloudflare Tunnel \u4E00\u952E AI \u914D\u7F6E\u6307\u4EE4",
-      namedHostPrompt: "\u81EA\u5B9A\u4E49\u57DF\u540D (\u63A8\u8350 t3-\u8BBE\u5907\u540D.\u4F60\u7684\u57DF\u540D)",
-      namedTokenPrompt: "Cloudflare Tunnel Token (eyJh...)",
-      customAkPrompt: "\u81EA\u5B9A\u4E49\u8BBF\u95EE\u5BC6\u7801 (\u81F3\u5C11 8 \u4F4D)",
-      mobileLabelPrompt: "\u624B\u673A\u8BBE\u5907\u5907\u6CE8\u540D",
-      quickStartedToast: "\u6B63\u5728\u542F\u52A8 Quick \u4E34\u65F6\u96A7\u9053...",
-      namedStartedToast: "\u56FA\u5B9A\u57DF\u540D\u96A7\u9053\u5DF2\u4FDD\u5B58\u5E76\u542F\u52A8",
-      stoppedToast: "\u96A7\u9053\u5DF2\u505C\u6B62",
-      startedToast: "\u6B63\u5728\u62C9\u8D77\u96A7\u9053...",
-      cfReadyToast: "cloudflared \u5DF2\u5C31\u7EEA",
-      akGeneratedToast: "\u5DF2\u968F\u673A\u751F\u6210\u5E76\u5F00\u542F Access Key",
-      akSavedToast: "\u5DF2\u542F\u7528\u81EA\u5B9A\u4E49 Access Key",
-      akToggledToast: "Access Key \u72B6\u6001\u5DF2\u66F4\u65B0",
-      mobileCreatedToast: "\u5DF2\u751F\u6210\u624B\u673A\u76F4\u8FDE\u914D\u5BF9\u94FE\u63A5",
-      actions: {
-        quickStart: "\u4E00\u952E\u542F\u52A8 Quick Tunnel (\u4E34\u65F6\u57DF\u540D)",
-        namedSetup: "\u914D\u7F6E\u5E76\u542F\u52A8 Named Tunnel (\u56FA\u5B9A\u57DF\u540D)",
-        toggleRunStart: "\u542F\u52A8\u96A7\u9053",
-        toggleRunStop: "\u505C\u6B62\u96A7\u9053",
-        checkCloudflared: "\u68C0\u6D4B / \u81EA\u52A8\u5B89\u88C5 cloudflared",
-        genAk: "\u968F\u673A\u751F\u6210\u5E76\u542F\u7528 Access Key",
-        customAk: "\u8BBE\u7F6E\u81EA\u5B9A\u4E49 Access Key \u5BC6\u7801",
-        toggleAk: "\u5F00\u5173 Access Key \u516C\u7F51\u9501",
-        mobilePair: "\u751F\u6210\u624B\u673A App \u76F4\u8FDE\u914D\u5BF9\u7801",
-        aiPrompt: "\u67E5\u770B Cloudflare AI \u914D\u7F6E\u6307\u4EE4"
-      }
-    },
-    entries: {
-      heading: "SuperAgent \u591A\u6E20\u9053\u63A5\u5165\u70B9",
-      countPrefix: "\u5DF2\u914D\u7F6E",
-      emptyHint: "\u6682\u65E0\u63A5\u5165\u70B9\uFF0C\u53EF\u76F4\u63A5\u5728\u4E0B\u65B9\u65B0\u589E\u98DE\u4E66\u3001Webhook\u3001Telegram \u6216 Slack \u6E20\u9053\u3002",
-      selectedMarker: "*",
-      noSelectionToast: "\u8BF7\u5148\u5728\u4E0A\u65B9\u5217\u8868\u9009\u4E2D\u6216\u65B0\u5EFA\u4E00\u4E2A\u63A5\u5165\u70B9",
-      simTitle: "\u8DEF\u7531\u4E0E Card 2.0 \u6A21\u62DF\u7ED3\u679C",
-      inspectTitle: "\u89E6\u53D1\u8BB0\u5F55\u4E0E\u6295\u9012\u5BA1\u8BA1",
-      createdSecretTitle: "\u63A5\u5165\u70B9\u5DF2\u521B\u5EFA\uFF08\u8BF7\u59A5\u5584\u4FDD\u5B58\u9274\u6743\u5BC6\u94A5\uFF09",
-      rotatedSecretTitle: "\u5DF2\u8F6E\u6362\u63A5\u5165\u70B9 Bearer \u5BC6\u94A5",
-      newNamePrompt: "\u63A5\u5165\u70B9\u663E\u793A\u540D\u79F0",
-      feishuAppIdPrompt: "\u98DE\u4E66 App ID (cli_...)",
-      feishuSecretPrompt: "\u98DE\u4E66 App Secret",
-      tgTokenPrompt: "Telegram Bot Token",
-      slackTokenPrompt: "Slack Bot Token (xoxb-...)",
-      slackSigningPrompt: "Slack Signing Secret",
-      simTextPrompt: "\u8981\u6F14\u7EC3\u7684\u6D88\u606F\u6307\u4EE4",
-      createdToast: "\u63A5\u5165\u70B9\u521B\u5EFA\u6210\u529F",
-      toggledToast: "\u63A5\u5165\u70B9\u72B6\u6001\u5DF2\u5207\u6362",
-      deletedToast: "\u5DF2\u5220\u9664\u63A5\u5165\u70B9",
-      rotatedToast: "\u5BC6\u94A5\u5DF2\u8F6E\u6362",
-      actions: {
-        newFeishu: "+ \u65B0\u5EFA\u98DE\u4E66 / Lark \u673A\u5668\u4EBA",
-        newWebhook: "+ \u65B0\u5EFA\u901A\u7528 Webhook (CI/\u544A\u8B66)",
-        newTelegram: "+ \u65B0\u5EFA Telegram Bot",
-        newSlack: "+ \u65B0\u5EFA Slack App",
-        toggleSelected: "\u542F\u52A8 / \u505C\u6B62\u5F53\u524D\u9009\u4E2D\u63A5\u5165\u70B9",
-        simulateSelected: "\u6A21\u62DF\u8DEF\u7531\u6F14\u7EC3 (/reins help)",
-        inspectSelected: "\u67E5\u770B\u89E6\u53D1\u65E5\u5FD7\u4E0E\u6295\u9012\u8BE6\u60C5",
-        rotateSelected: "\u8F6E\u6362 Bearer \u5BC6\u94A5",
-        deleteSelected: "\u5220\u9664\u5F53\u524D\u9009\u4E2D\u63A5\u5165\u70B9"
-      }
-    },
-    doctor: {
-      heading: "\u7CFB\u7EDF\u5065\u5EB7\u8BCA\u65AD & \u4E09\u7AEF\u5E38\u9A7B\u5B88\u62A4\u670D\u52A1",
-      gatewayLabel: "\u672C\u5730\u7F51\u5173",
-      rpcLabel: "T3 RPC",
-      tunnelLabel: "\u516C\u7F51\u96A7\u9053",
-      serviceLabel: "\u5B88\u62A4\u670D\u52A1",
-      cliLabel: "\u5168\u5C40 CLI",
-      logsHeading: "\u6700\u8FD1\u540E\u53F0\u8FD0\u884C\u65E5\u5FD7",
-      logsEmpty: "\uFF08\u6682\u65E0\u540E\u53F0\u65E5\u5FD7\uFF09",
-      installedToast: "\u5DF2\u6CE8\u518C\u5E76\u542F\u52A8\u7CFB\u7EDF\u5F00\u673A\u5E38\u9A7B\u670D\u52A1",
-      restartedToast: "\u5DF2\u8BF7\u6C42\u91CD\u542F\u540E\u53F0\u670D\u52A1",
-      uninstalledToast: "\u5DF2\u505C\u6B62\u5E76\u5378\u8F7D\u540E\u53F0\u670D\u52A1",
-      logsRefreshedToast: "\u65E5\u5FD7\u5DF2\u5237\u65B0",
-      actions: {
-        install: "\u5B89\u88C5\u5E76\u542F\u7528\u5F00\u673A\u5E38\u9A7B\u670D\u52A1",
-        restart: "\u91CD\u542F\u540E\u53F0\u670D\u52A1",
-        refreshLogs: "\u5237\u65B0\u65E5\u5FD7",
-        uninstall: "\u5378\u8F7D\u5E38\u9A7B\u670D\u52A1"
-      }
-    },
-    cancelledToast: "\u5DF2\u53D6\u6D88",
-    errorPrefix: "\u5931\u8D25: "
-  }
-};
-
-// src/tui/ansi.ts
-var ANSI_RE = /\x1b\[[0-9;]*[a-zA-Z]/g;
-var style = {
-  reset: (s) => `${s}\x1B[0m`,
-  bold: (s) => `\x1B[1m${s}\x1B[22m`,
-  dim: (s) => `\x1B[2m${s}\x1B[22m`,
-  inverse: (s) => `\x1B[7m${s}\x1B[27m`,
-  cyan: (s) => `\x1B[36m${s}\x1B[39m`,
-  green: (s) => `\x1B[32m${s}\x1B[39m`,
-  yellow: (s) => `\x1B[33m${s}\x1B[39m`,
-  red: (s) => `\x1B[31m${s}\x1B[39m`,
-  blue: (s) => `\x1B[34m${s}\x1B[39m`,
-  magenta: (s) => `\x1B[35m${s}\x1B[39m`,
-  gray: (s) => `\x1B[90m${s}\x1B[39m`
-};
-function stripAnsi(text) {
-  return text.replace(ANSI_RE, "");
-}
-function isWideCodePoint(cp) {
-  if (cp < 4352) return false;
-  return cp >= 4352 && cp <= 4447 || cp === 9001 || cp === 9002 || cp >= 11904 && cp <= 12871 && cp !== 12351 || cp >= 12880 && cp <= 19903 || cp >= 19968 && cp <= 42182 || cp >= 43360 && cp <= 43388 || cp >= 44032 && cp <= 55203 || cp >= 63744 && cp <= 64255 || cp >= 65040 && cp <= 65049 || cp >= 65072 && cp <= 65131 || cp >= 65281 && cp <= 65376 || cp >= 65504 && cp <= 65510 || cp >= 127744 && cp <= 129791 || cp >= 131072 && cp <= 262141;
-}
-function displayWidth(text) {
-  const plain = stripAnsi(text);
-  let width = 0;
-  for (const ch of plain) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (cp === 0) continue;
-    width += isWideCodePoint(cp) ? 2 : 1;
-  }
-  return width;
-}
-function truncateDisplay(text, maxWidth) {
-  if (maxWidth <= 0) return "";
-  if (displayWidth(text) <= maxWidth) return text;
-  const plain = stripAnsi(text);
-  const limit = Math.max(0, maxWidth - 1);
-  let width = 0;
-  let out = "";
-  for (const ch of plain) {
-    const cw = isWideCodePoint(ch.codePointAt(0) ?? 0) ? 2 : 1;
-    if (width + cw > limit) break;
-    out += ch;
-    width += cw;
-  }
-  return maxWidth >= 1 ? `${out}\u2026` : out;
-}
-function padEndDisplay(text, width) {
-  const truncated = truncateDisplay(text, width);
-  const gap = Math.max(0, width - displayWidth(truncated));
-  return `${truncated}${" ".repeat(gap)}`;
-}
-function drawBox(title, lines, innerWidth) {
-  const safeInner = Math.max(24, innerWidth);
-  const titleBadge = title ? ` ${title} ` : "";
-  const titleLen = displayWidth(titleBadge);
-  const remDash = Math.max(1, safeInner - 1 - titleLen);
-  const top = style.gray("\u250C\u2500") + style.bold(style.cyan(titleBadge)) + style.gray(`${"\u2500".repeat(remDash)}\u2510`);
-  const bottom = style.gray(`\u2514${"\u2500".repeat(safeInner)}\u2518`);
-  const body = lines.map(
-    (line) => `${style.gray("\u2502")} ${padEndDisplay(line, Math.max(1, safeInner - 2))} ${style.gray("\u2502")}`
-  );
-  return [top, ...body, bottom];
-}
-
-// src/tui/render.ts
-function getTabMenuItems(state) {
-  const m = TUI_MESSAGES[state.locale];
-  if (state.tab === 0) {
-    return [
-      { id: "pair", label: m.connect.actions.pair },
-      { id: "setOrigin", label: m.connect.actions.setOrigin },
-      { id: "disconnect", label: m.connect.actions.disconnect },
-      { id: "refresh", label: m.connect.actions.refresh }
-    ];
-  }
-  if (state.tab === 1) {
-    const isRunning = state.tunnel?.status === "running";
-    return [
-      { id: "quickStart", label: m.tunnel.actions.quickStart },
-      { id: "namedSetup", label: m.tunnel.actions.namedSetup },
-      {
-        id: "toggleTunnel",
-        label: isRunning ? m.tunnel.actions.toggleRunStop : m.tunnel.actions.toggleRunStart
-      },
-      { id: "checkCloudflared", label: m.tunnel.actions.checkCloudflared },
-      { id: "genAk", label: m.tunnel.actions.genAk },
-      { id: "customAk", label: m.tunnel.actions.customAk },
-      { id: "toggleAk", label: m.tunnel.actions.toggleAk },
-      { id: "mobilePair", label: m.tunnel.actions.mobilePair },
-      { id: "aiPrompt", label: m.tunnel.actions.aiPrompt }
-    ];
-  }
-  if (state.tab === 2) {
-    const entryRows = state.entries.map((entry, idx) => ({
-      id: `selectEntry:${idx}`,
-      entryIndex: idx,
-      label: `${entry.enabled ? "\u25CF" : "\u25CB"} ${entry.name} [${entry.kind}] \xB7 ${entry.runtimeStatus || (entry.enabled ? "active" : "stopped")}`
-    }));
-    return [
-      ...entryRows,
-      { id: "newFeishu", label: m.entries.actions.newFeishu },
-      { id: "newWebhook", label: m.entries.actions.newWebhook },
-      { id: "newTelegram", label: m.entries.actions.newTelegram },
-      { id: "newSlack", label: m.entries.actions.newSlack },
-      { id: "toggleEntry", label: m.entries.actions.toggleSelected },
-      { id: "simulateEntry", label: m.entries.actions.simulateSelected },
-      { id: "inspectEntry", label: m.entries.actions.inspectSelected },
-      { id: "rotateEntry", label: m.entries.actions.rotateSelected },
-      { id: "deleteEntry", label: m.entries.actions.deleteSelected }
-    ];
-  }
-  return [
-    { id: "installService", label: m.doctor.actions.install },
-    { id: "restartService", label: m.doctor.actions.restart },
-    { id: "refreshLogs", label: m.doctor.actions.refreshLogs },
-    { id: "uninstallService", label: m.doctor.actions.uninstall }
-  ];
-}
-function kvLine(label, value, valueTone) {
-  const formattedVal = valueTone ? valueTone(value) : value;
-  return `${style.gray(padEndDisplay(label, 14))} ${formattedVal}`;
-}
-function renderStatusHeader(state, width) {
-  const m = TUI_MESSAGES[state.locale];
-  const modeTag = state.connectionMode === "daemon" ? style.green(`\u25CF ${m.modeDaemon}`) : style.yellow(`\u25CF ${m.modeEmbedded}`);
-  const langTag = state.locale === "zh" ? `${style.bold(style.cyan("\u4E2D\u6587"))}/${style.dim("EN")}` : `${style.bold(style.cyan("EN"))}/${style.dim("\u4E2D\u6587")}`;
-  const titleLeft = `${style.bold(style.cyan("T3 Reins"))} \xB7 ${style.bold(m.appTitle.replace(/^T3 Reins · /, ""))}`;
-  const rightMeta = `${modeTag}  ${style.gray(state.proxyOrigin)}  [${langTag}]`;
-  const gap = Math.max(2, width - displayWidth(titleLeft) - displayWidth(rightMeta));
-  const topBar = `${titleLeft}${" ".repeat(gap)}${rightMeta}`;
-  const t3Ok = Boolean(state.t3?.connected);
-  const t3Badge = t3Ok ? style.green(`\u25CF ${m.pills.t3Connected}`) : state.t3?.effectiveOrigin ? style.yellow(`\u25CF ${m.pills.t3Pending}`) : style.red(`\u25CB ${m.pills.t3Missing}`);
-  const tunOk = state.tunnel?.status === "running" && Boolean(state.tunnel.publicUrl);
-  const tunBadge = tunOk ? style.green(`\u25CF ${m.pills.tunnelOn}`) : style.gray(`\u25CB ${m.pills.tunnelOff}`);
-  const akBadge = state.accessKey?.enabled ? style.green(`\u25CF ${m.pills.akOn}`) : style.yellow(`\u25CB ${m.pills.akOff}`);
-  const svcBadge = state.service?.running ? style.green(`\u25CF ${m.pills.svcOn}`) : style.gray(`\u25CB ${m.pills.svcOff}`);
-  const pillsLine = `${t3Badge}   ${tunBadge}   ${akBadge}   ${svcBadge}`;
-  const tabsLine = m.tabs.map(
-    (label, idx) => idx === state.tab ? style.inverse(style.bold(` ${label} `)) : style.dim(` ${label} `)
-  ).join("  ");
-  return [topBar, pillsLine, style.gray("\u2500".repeat(Math.max(20, width))), tabsLine];
-}
-function renderTabOverviewLines(state, innerWidth) {
-  const m = TUI_MESSAGES[state.locale];
-  const w = Math.max(30, innerWidth - 4);
-  if (state.tab === 0) {
-    const t3 = state.t3;
-    const statusText = t3?.connected ? m.connect.connectedVal : t3?.effectiveOrigin ? m.connect.pendingVal : m.connect.missingVal;
-    const statusColor = t3?.connected ? style.green : t3?.effectiveOrigin ? style.yellow : style.red;
-    const projects = state.projects.length > 0 ? state.projects.map((p) => `${p.title} (${p.workspaceRoot})`).slice(0, 3).join(", ") : m.connect.noProjects;
-    const providers = state.providers.length > 0 ? state.providers.slice(0, 6).map((p) => `${p.displayName || p.instanceId}:${p.status}`).join(", ") : "\u2014";
-    return {
-      title: m.connect.heading,
-      lines: [
-        kvLine(m.connect.origin, t3?.effectiveOrigin || "\u2014"),
-        kvLine(
-          m.connect.version,
-          t3?.serverVersion ? `v${t3.serverVersion} (PID ${t3.pid ?? "\u2014"})` : "\u2014"
-        ),
-        kvLine(m.connect.status, statusText, statusColor),
-        kvLine(m.connect.projectsLabel, truncateDisplay(projects, w)),
-        kvLine(m.connect.providersLabel, truncateDisplay(providers, w))
-      ]
-    };
-  }
-  if (state.tab === 1) {
-    const tun = state.tunnel;
-    const ak = state.accessKey;
-    const lines2 = [
-      kvLine(
-        m.tunnel.modeLabel,
-        `${tun?.mode || "off"} \xB7 ${tun?.protocol || "auto"}${tun?.activeProtocol ? ` (${tun.activeProtocol})` : ""}`
-      ),
-      kvLine(
-        m.tunnel.statusLabel,
-        tun?.status || "stopped",
-        tun?.status === "running" ? style.green : tun?.status === "error" ? style.red : style.gray
-      ),
-      kvLine(
-        m.tunnel.publicUrlLabel,
-        tun?.publicUrl || m.tunnel.localOnly,
-        tun?.publicUrl ? style.cyan : style.gray
-      ),
-      kvLine(m.tunnel.suggestedLabel, tun?.suggestedHostname || "t3-host.your-domain.com"),
-      kvLine(
-        m.tunnel.cloudflaredLabel,
-        tun?.cloudflaredAvailable ? tun.cloudflaredVersion || "ready" : m.tunnel.missingBin,
-        tun?.cloudflaredAvailable ? style.green : style.yellow
-      ),
-      kvLine(
-        m.tunnel.akLabel,
-        ak?.enabled ? m.tunnel.akOnDesc : m.tunnel.akOffDesc,
-        ak?.enabled ? style.green : style.yellow
-      )
-    ];
-    if (state.latestGeneratedKey) {
-      lines2.push(kvLine(m.tunnel.latestKeyLabel, state.latestGeneratedKey, style.bold));
-    }
-    if (state.latestMobileUrl) {
-      lines2.push(kvLine(m.tunnel.latestMobileLabel, truncateDisplay(state.latestMobileUrl, w), style.cyan));
-    }
-    return { title: m.tunnel.heading, lines: lines2 };
-  }
-  if (state.tab === 2) {
-    const lines2 = [
-      kvLine(
-        m.entries.countPrefix,
-        `${state.entries.filter((e) => e.enabled).length} / ${state.entries.length}`
-      )
-    ];
-    if (state.entries.length === 0) {
-      lines2.push(style.dim(m.entries.emptyHint));
-    } else {
-      const selected = state.entries[state.selectedEntryIndex];
-      if (selected) {
-        lines2.push(
-          kvLine(
-            "Selected",
-            `${selected.name} (${selected.kind}) -> ${selected.webhookUrl}`,
-            style.cyan
-          )
-        );
-      }
-    }
-    return { title: m.entries.heading, lines: lines2 };
-  }
-  const svc = state.service;
-  const logLines = state.logs ? [...state.logs.stderr ? state.logs.stderr.split(/\r?\n/).slice(-3) : [], ...state.logs.stdout ? state.logs.stdout.split(/\r?\n/).slice(-4) : []].filter((l) => l.trim().length > 0).slice(-5) : [];
-  const lines = [
-    kvLine(m.doctor.gatewayLabel, state.proxyOrigin, style.green),
-    kvLine(
-      m.doctor.rpcLabel,
-      state.t3?.connected ? state.t3.effectiveOrigin || "connected" : m.connect.missingVal,
-      state.t3?.connected ? style.green : style.yellow
-    ),
-    kvLine(
-      m.doctor.tunnelLabel,
-      state.tunnel?.publicUrl || m.tunnel.localOnly,
-      state.tunnel?.status === "running" ? style.green : style.gray
-    ),
-    kvLine(
-      m.doctor.serviceLabel,
-      svc ? `${svc.manager} \xB7 ${svc.running ? `running (PID ${svc.pid ?? "\u2014"})` : svc.installed ? "installed (stopped)" : "not installed"}` : "\u2014",
-      svc?.running ? style.green : style.gray
-    ),
-    kvLine(m.doctor.cliLabel, svc?.cliInstalled ? svc.cliPath : "not linked"),
-    style.dim(`\u2500\u2500 ${m.doctor.logsHeading} \u2500\u2500`),
-    ...logLines.length > 0 ? logLines.map((l) => style.dim(truncateDisplay(l, w + 10))) : [style.dim(m.doctor.logsEmpty)]
-  ];
-  return { title: m.doctor.heading, lines };
-}
-function renderTuiScreen(state, cols = 100, rows = 30) {
-  const m = TUI_MESSAGES[state.locale];
-  const width = Math.max(64, Math.min(120, cols - 2));
-  const out = [];
-  out.push(...renderStatusHeader(state, width));
-  if (state.overlay) {
-    const maxBodyRows = Math.max(6, rows - 9);
-    const maxScroll = Math.max(0, state.overlay.lines.length - maxBodyRows);
-    const scroll = Math.max(0, Math.min(state.overlay.scroll, maxScroll));
-    const visible = state.overlay.lines.slice(scroll, scroll + maxBodyRows);
-    const wrappedNotice = state.overlay.lines.length > maxBodyRows ? [
-      ...visible,
-      style.dim(
-        `[${scroll + 1}-${Math.min(state.overlay.lines.length, scroll + maxBodyRows)} / ${state.overlay.lines.length}]`
-      )
-    ] : visible;
-    out.push(...drawBox(state.overlay.title, wrappedNotice, width - 2));
-  } else {
-    const overview = renderTabOverviewLines(state, width - 2);
-    out.push(...drawBox(overview.title, overview.lines, width - 2));
-    const items = getTabMenuItems(state);
-    const activeIdx = Math.max(0, Math.min(state.cursor, Math.max(0, items.length - 1)));
-    const menuLines = items.map((item, idx) => {
-      const isCursor = idx === activeIdx;
-      const isSelectedEntry = state.tab === 2 && item.entryIndex !== void 0 && item.entryIndex === state.selectedEntryIndex;
-      const prefix = isCursor ? style.bold(style.cyan("\u25B8 ")) : "  ";
-      const suffix = isSelectedEntry ? style.bold(style.green(` ${m.entries.selectedMarker}`)) : "";
-      const text = isCursor ? style.bold(item.label) : item.label;
-      return `${prefix}${text}${suffix}`;
-    });
-    out.push(...drawBox(m.actionsHeading, menuLines, width - 2));
-  }
-  if (state.prompt) {
-    const shownVal = state.prompt.secret ? "\u2022".repeat(state.prompt.value.length) : state.prompt.value;
-    const displayVal = shownVal || style.dim(state.prompt.placeholder || "");
-    out.push(
-      ...drawBox(
-        state.prompt.label,
-        [`> ${displayVal}${style.inverse(" ")}`],
-        width - 2
-      )
-    );
-  }
-  if (state.toast) {
-    const color = state.toast.tone === "error" ? style.red : state.toast.tone === "success" ? style.green : style.cyan;
-    out.push(color(`  \u2022 ${truncateDisplay(state.toast.text, width - 6)}`));
-  }
-  const legend = state.prompt ? m.legendPrompt : state.overlay ? m.legendOverlay : m.legendMain;
-  out.push(style.dim(truncateDisplay(legend, width)));
-  return out.join("\n");
-}
-
-// src/tui/app.ts
-async function fetchJson(url, init) {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers ?? {}
-    },
-    signal: init?.signal ?? AbortSignal.timeout(1e4)
-  });
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
-  if (!res.ok) {
-    throw new Error(typeof data.error === "string" ? data.error : `HTTP ${res.status}`);
-  }
-  return data;
-}
-async function isReachable(origin) {
-  try {
-    const res = await fetch(`${origin}/api/reins/status`, {
-      signal: AbortSignal.timeout(800)
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-async function runTui(options) {
-  const preferredOrigin = `http://${options.host}:${options.port}`;
-  let baseOrigin = preferredOrigin;
-  let embedded = null;
-  let connectionMode = "daemon";
-  if (!await isReachable(preferredOrigin)) {
-    embedded = await options.startEmbedded();
-    baseOrigin = embedded.origin;
-    connectionMode = "embedded";
-  }
-  let state = {
-    locale: detectDefaultTuiLocale(options.lang),
-    tab: 0,
-    cursor: 0,
-    selectedEntryIndex: 0,
-    connectionMode,
-    proxyOrigin: baseOrigin,
-    t3: null,
-    tunnel: null,
-    accessKey: null,
-    service: null,
-    projects: [],
-    providers: [],
-    entries: [],
-    logs: null,
-    latestGeneratedKey: null,
-    latestMobileUrl: null,
-    prompt: null,
-    overlay: null,
-    toast: null
-  };
-  let activePrompt = null;
-  let busy = false;
-  let cleanedUp = false;
-  const setToast = (text, tone = "info") => {
-    state = { ...state, toast: { text, tone } };
-  };
-  const refreshAll = async (includeLogs = state.tab === 3) => {
-    const [statusData, entriesData, logsData] = await Promise.all([
-      fetchJson(`${baseOrigin}/api/reins/status`),
-      fetchJson(`${baseOrigin}/api/reins/entries`),
-      includeLogs ? fetchJson(`${baseOrigin}/api/reins/service/logs?lines=30`).catch(() => null) : Promise.resolve(state.logs)
-    ]);
-    const nextEntries = entriesData.entries ?? [];
-    const boundedEntryIdx = nextEntries.length > 0 ? Math.min(state.selectedEntryIndex, nextEntries.length - 1) : 0;
-    const tempState = {
-      ...state,
-      proxyOrigin: statusData.proxyOrigin || baseOrigin,
-      t3: statusData.t3,
-      tunnel: statusData.tunnel,
-      accessKey: statusData.accessKey,
-      service: statusData.service,
-      projects: statusData.projects ?? [],
-      providers: statusData.providers ?? [],
-      entries: nextEntries,
-      selectedEntryIndex: boundedEntryIdx,
-      logs: logsData
-    };
-    const menuLen = getTabMenuItems(tempState).length;
-    state = {
-      ...tempState,
-      cursor: menuLen > 0 ? Math.min(tempState.cursor, menuLen - 1) : 0
-    };
-  };
-  await refreshAll(true);
-  if (options.once || !process.stdin.isTTY || !process.stdout.isTTY) {
-    process.stdout.write(`${renderTuiScreen(state, process.stdout.columns || 100, process.stdout.rows || 32)}
-`);
-    if (embedded) await embedded.stop();
-    return;
-  }
-  const draw = () => {
-    const cols = process.stdout.columns || 100;
-    const rows = process.stdout.rows || 30;
-    const frame = renderTuiScreen(state, cols, rows);
-    process.stdout.write(`\x1B[2J\x1B[H${frame}`);
-  };
-  const askPrompt = (cfg) => new Promise((resolve7) => {
-    activePrompt = { ...cfg, resolve: resolve7 };
-    state = {
-      ...state,
-      prompt: {
-        label: cfg.label,
-        value: cfg.initialValue ?? "",
-        placeholder: cfg.placeholder,
-        secret: cfg.secret
-      }
-    };
-    draw();
-  });
-  const openOverlay = (title, content) => {
-    const lines = content.split(/\r?\n/);
-    state = {
-      ...state,
-      overlay: { title, lines, scroll: 0 }
-    };
-    draw();
-  };
-  const getSelectedEntry = () => {
-    if (state.entries.length === 0) return null;
-    return state.entries[state.selectedEntryIndex] ?? state.entries[0] ?? null;
-  };
-  const runSelectedAction = async () => {
-    const m = TUI_MESSAGES[state.locale];
-    const items = getTabMenuItems(state);
-    const chosen = items[state.cursor];
-    if (!chosen) return;
-    if (chosen.entryIndex !== void 0) {
-      state = { ...state, selectedEntryIndex: chosen.entryIndex };
-      draw();
-      return;
-    }
-    busy = true;
-    try {
-      switch (chosen.id) {
-        case "pair": {
-          const val = await askPrompt({
-            label: m.connect.pairPromptTitle,
-            placeholder: m.connect.pairPromptPlaceholder
-          });
-          if (val === null || !val.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/t3/pair`, {
-            method: "POST",
-            body: JSON.stringify({ pairingInput: val.trim() })
-          });
-          await refreshAll();
-          setToast(m.connect.pairedToast, "success");
-          break;
-        }
-        case "setOrigin": {
-          const val = await askPrompt({
-            label: m.connect.originPromptTitle,
-            initialValue: state.t3?.effectiveOrigin || "http://127.0.0.1:3773",
-            placeholder: m.connect.originPromptPlaceholder
-          });
-          if (val === null || !val.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/t3/pair`, {
-            method: "POST",
-            body: JSON.stringify({ pairingInput: "", origin: val.trim() })
-          });
-          await refreshAll();
-          setToast(m.connect.pairedToast, "success");
-          break;
-        }
-        case "disconnect": {
-          await fetchJson(`${baseOrigin}/api/reins/t3/disconnect`, { method: "POST", body: "{}" });
-          await refreshAll();
-          setToast(m.connect.disconnectedToast);
-          break;
-        }
-        case "refresh": {
-          await refreshAll(true);
-          setToast(m.connect.refreshedToast, "success");
-          break;
-        }
-        case "quickStart": {
-          await fetchJson(`${baseOrigin}/api/reins/tunnel`, {
-            method: "PUT",
-            body: JSON.stringify({
-              mode: "quick",
-              protocol: state.tunnel?.protocol || "auto",
-              autoStart: state.tunnel?.autoStart ?? false
-            })
-          });
-          await fetchJson(`${baseOrigin}/api/reins/tunnel/start`, { method: "POST", body: "{}" });
-          await refreshAll();
-          setToast(m.tunnel.quickStartedToast, "success");
-          break;
-        }
-        case "namedSetup": {
-          const host = await askPrompt({
-            label: m.tunnel.namedHostPrompt,
-            initialValue: state.tunnel?.namedHostname || state.tunnel?.suggestedHostname || "t3-host.your-domain.com"
-          });
-          if (host === null || !host.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const token = await askPrompt({
-            label: m.tunnel.namedTokenPrompt,
-            secret: true
-          });
-          if (token === null) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/tunnel`, {
-            method: "PUT",
-            body: JSON.stringify({
-              mode: "named",
-              namedHostname: host.trim(),
-              ...token.trim() ? { namedToken: token.trim() } : {},
-              protocol: state.tunnel?.protocol || "auto",
-              autoStart: true
-            })
-          });
-          await fetchJson(`${baseOrigin}/api/reins/tunnel/start`, { method: "POST", body: "{}" });
-          await refreshAll();
-          setToast(m.tunnel.namedStartedToast, "success");
-          break;
-        }
-        case "toggleTunnel": {
-          if (state.tunnel?.status === "running") {
-            await fetchJson(`${baseOrigin}/api/reins/tunnel/stop`, { method: "POST", body: "{}" });
-            await refreshAll();
-            setToast(m.tunnel.stoppedToast);
-          } else {
-            await fetchJson(`${baseOrigin}/api/reins/tunnel/start`, { method: "POST", body: "{}" });
-            await refreshAll();
-            setToast(m.tunnel.startedToast, "success");
-          }
-          break;
-        }
-        case "checkCloudflared": {
-          const res = await fetchJson(
-            `${baseOrigin}/api/reins/tunnel/install-cloudflared`,
-            { method: "POST", body: "{}" }
-          );
-          await refreshAll();
-          setToast(`${m.tunnel.cfReadyToast}: ${res.version || res.path}`, "success");
-          break;
-        }
-        case "genAk": {
-          const res = await fetchJson(
-            `${baseOrigin}/api/reins/access-key/configure`,
-            { method: "POST", body: JSON.stringify({ generate: true, enabled: true }) }
-          );
-          state = { ...state, latestGeneratedKey: res.generatedKey ?? null };
-          await refreshAll();
-          setToast(m.tunnel.akGeneratedToast, "success");
-          break;
-        }
-        case "customAk": {
-          const key = await askPrompt({
-            label: m.tunnel.customAkPrompt,
-            secret: true
-          });
-          if (key === null || !key.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/access-key/configure`, {
-            method: "POST",
-            body: JSON.stringify({ customKey: key.trim(), enabled: true })
-          });
-          await refreshAll();
-          setToast(m.tunnel.akSavedToast, "success");
-          break;
-        }
-        case "toggleAk": {
-          await fetchJson(`${baseOrigin}/api/reins/access-key/configure`, {
-            method: "POST",
-            body: JSON.stringify({ enabled: !state.accessKey?.enabled })
-          });
-          await refreshAll();
-          setToast(m.tunnel.akToggledToast, "success");
-          break;
-        }
-        case "mobilePair": {
-          const label = await askPrompt({
-            label: m.tunnel.mobileLabelPrompt,
-            initialValue: "Mobile App"
-          });
-          if (label === null) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const linkRes = await fetchJson(
-            `${baseOrigin}/api/reins/t3/mobile-pairing-link`,
-            { method: "POST", body: JSON.stringify({ label: label.trim() || "Mobile App" }) }
-          );
-          state = { ...state, latestMobileUrl: linkRes.pairingUrl };
-          await refreshAll();
-          setToast(m.tunnel.mobileCreatedToast, "success");
-          break;
-        }
-        case "aiPrompt": {
-          const res = await fetchJson(
-            `${baseOrigin}/api/reins/tunnel/prompt?mode=named&lang=${state.locale}`
-          );
-          openOverlay(m.tunnel.aiPromptTitle, res.prompt);
-          break;
-        }
-        case "newFeishu": {
-          const name = await askPrompt({
-            label: m.entries.newNamePrompt,
-            initialValue: "feishu-entry"
-          });
-          if (name === null || !name.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const appId = await askPrompt({ label: m.entries.feishuAppIdPrompt });
-          if (appId === null || !appId.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const appSecret = await askPrompt({
-            label: m.entries.feishuSecretPrompt,
-            secret: true
-          });
-          if (appSecret === null || !appSecret.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const created = await fetchJson(
-            `${baseOrigin}/api/reins/entries`,
-            {
-              method: "POST",
-              body: JSON.stringify({
-                kind: "feishu",
-                name: name.trim(),
-                config: {
-                  appId: appId.trim(),
-                  appSecret: appSecret.trim(),
-                  connectionMode: "websocket"
-                },
-                runsPerHour: 20
-              })
-            }
-          );
-          await refreshAll();
-          setToast(m.entries.createdToast, "success");
-          if (created.secret) {
-            openOverlay(m.entries.createdSecretTitle, created.secret);
-          }
-          break;
-        }
-        case "newWebhook": {
-          const name = await askPrompt({
-            label: m.entries.newNamePrompt,
-            initialValue: "ci-webhook"
-          });
-          if (name === null || !name.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const created = await fetchJson(
-            `${baseOrigin}/api/reins/entries`,
-            {
-              method: "POST",
-              body: JSON.stringify({
-                kind: "webhook",
-                name: name.trim(),
-                config: { title: name.trim(), autonomy: "hitl", dedupeWindowSec: 60 },
-                runsPerHour: 20
-              })
-            }
-          );
-          await refreshAll();
-          setToast(m.entries.createdToast, "success");
-          openOverlay(
-            m.entries.createdSecretTitle,
-            `Webhook URL: ${created.entry.webhookUrl}
-Bearer Secret: ${created.secret || "(none)"}`
-          );
-          break;
-        }
-        case "newTelegram": {
-          const name = await askPrompt({
-            label: m.entries.newNamePrompt,
-            initialValue: "telegram-bot"
-          });
-          if (name === null || !name.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const botToken = await askPrompt({ label: m.entries.tgTokenPrompt, secret: true });
-          if (botToken === null || !botToken.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/entries`, {
-            method: "POST",
-            body: JSON.stringify({
-              kind: "telegram",
-              name: name.trim(),
-              config: { botToken: botToken.trim() },
-              runsPerHour: 20
-            })
-          });
-          await refreshAll();
-          setToast(m.entries.createdToast, "success");
-          break;
-        }
-        case "newSlack": {
-          const name = await askPrompt({
-            label: m.entries.newNamePrompt,
-            initialValue: "slack-app"
-          });
-          if (name === null || !name.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const botToken = await askPrompt({ label: m.entries.slackTokenPrompt, secret: true });
-          if (botToken === null || !botToken.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const signingSecret = await askPrompt({
-            label: m.entries.slackSigningPrompt,
-            secret: true
-          });
-          if (signingSecret === null || !signingSecret.trim()) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/entries`, {
-            method: "POST",
-            body: JSON.stringify({
-              kind: "slack",
-              name: name.trim(),
-              config: { botToken: botToken.trim(), signingSecret: signingSecret.trim() },
-              runsPerHour: 20
-            })
-          });
-          await refreshAll();
-          setToast(m.entries.createdToast, "success");
-          break;
-        }
-        case "toggleEntry": {
-          const entry = getSelectedEntry();
-          if (!entry) {
-            setToast(m.entries.noSelectionToast, "error");
-            break;
-          }
-          const op = entry.enabled ? "stop" : "start";
-          await fetchJson(`${baseOrigin}/api/reins/entries/${encodeURIComponent(entry.id)}/${op}`, {
-            method: "POST",
-            body: "{}"
-          });
-          await refreshAll();
-          setToast(m.entries.toggledToast, "success");
-          break;
-        }
-        case "simulateEntry": {
-          const entry = getSelectedEntry();
-          if (!entry) {
-            setToast(m.entries.noSelectionToast, "error");
-            break;
-          }
-          const text = await askPrompt({
-            label: m.entries.simTextPrompt,
-            initialValue: "/reins help"
-          });
-          if (text === null) {
-            setToast(m.cancelledToast);
-            break;
-          }
-          const sim = await fetchJson(
-            `${baseOrigin}/api/reins/entries/${encodeURIComponent(entry.id)}/simulate`,
-            { method: "POST", body: JSON.stringify({ text: text.trim() || "/reins help" }) }
-          );
-          openOverlay(m.entries.simTitle, JSON.stringify(sim, null, 2));
-          break;
-        }
-        case "inspectEntry": {
-          const entry = getSelectedEntry();
-          if (!entry) {
-            setToast(m.entries.noSelectionToast, "error");
-            break;
-          }
-          const ins = await fetchJson(
-            `${baseOrigin}/api/reins/entries/${encodeURIComponent(entry.id)}/inspect`
-          );
-          openOverlay(m.entries.inspectTitle, JSON.stringify(ins, null, 2));
-          break;
-        }
-        case "rotateEntry": {
-          const entry = getSelectedEntry();
-          if (!entry) {
-            setToast(m.entries.noSelectionToast, "error");
-            break;
-          }
-          const rot = await fetchJson(
-            `${baseOrigin}/api/reins/entries/${encodeURIComponent(entry.id)}/rotate-secret`,
-            { method: "POST", body: "{}" }
-          );
-          await refreshAll();
-          setToast(m.entries.rotatedToast, "success");
-          if (rot.secret) {
-            openOverlay(m.entries.rotatedSecretTitle, rot.secret);
-          }
-          break;
-        }
-        case "deleteEntry": {
-          const entry = getSelectedEntry();
-          if (!entry) {
-            setToast(m.entries.noSelectionToast, "error");
-            break;
-          }
-          await fetchJson(`${baseOrigin}/api/reins/entries/${encodeURIComponent(entry.id)}`, {
-            method: "DELETE"
-          });
-          await refreshAll();
-          setToast(m.entries.deletedToast);
-          break;
-        }
-        case "installService": {
-          await fetchJson(`${baseOrigin}/api/reins/service/install`, { method: "POST", body: "{}" });
-          await refreshAll(true);
-          setToast(m.doctor.installedToast, "success");
-          break;
-        }
-        case "restartService": {
-          await fetchJson(`${baseOrigin}/api/reins/service/restart`, { method: "POST", body: "{}" });
-          setToast(m.doctor.restartedToast, "success");
-          setTimeout(() => {
-            void refreshAll(true).then(draw).catch(() => {
-            });
-          }, 900);
-          break;
-        }
-        case "refreshLogs": {
-          await refreshAll(true);
-          setToast(m.doctor.logsRefreshedToast, "success");
-          break;
-        }
-        case "uninstallService": {
-          await fetchJson(`${baseOrigin}/api/reins/service/uninstall`, { method: "POST", body: "{}" });
-          await refreshAll(true);
-          setToast(m.doctor.uninstalledToast);
-          break;
-        }
-      }
-    } catch (err) {
-      setToast(`${m.errorPrefix}${err instanceof Error ? err.message : String(err)}`, "error");
-    } finally {
-      busy = false;
-      draw();
-    }
-  };
-  await new Promise((resolveExit) => {
-    const cleanup = () => {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      clearInterval(pollTimer);
-      process.stdout.off("resize", draw);
-      process.off("SIGINT", requestExit);
-      process.off("SIGTERM", requestExit);
-      process.stdin.off("keypress", onKeypress);
-      if (process.stdin.isTTY) {
-        try {
-          process.stdin.setRawMode(false);
-        } catch {
-        }
-        process.stdin.pause();
-      }
-      process.stdout.write("\x1B[?25h\x1B[?1049l");
-    };
-    const requestExit = () => {
-      cleanup();
-      resolveExit();
-    };
-    const pollTimer = setInterval(() => {
-      if (busy || activePrompt || state.overlay) return;
-      void refreshAll(state.tab === 3).then(draw).catch(() => {
-      });
-    }, 3e3);
-    const onKeypress = (str, key) => {
-      if (key.ctrl && key.name === "c") {
-        if (activePrompt) {
-          const p = activePrompt;
-          activePrompt = null;
-          state = { ...state, prompt: null };
-          p.resolve(null);
-          draw();
-          return;
-        }
-        requestExit();
-        return;
-      }
-      if (activePrompt) {
-        if (key.name === "escape") {
-          const p = activePrompt;
-          activePrompt = null;
-          state = { ...state, prompt: null };
-          p.resolve(null);
-          draw();
-          return;
-        }
-        if (key.name === "return" || key.name === "enter") {
-          const p = activePrompt;
-          const submitted = state.prompt?.value ?? "";
-          activePrompt = null;
-          state = { ...state, prompt: null };
-          p.resolve(submitted);
-          draw();
-          return;
-        }
-        if (key.name === "backspace") {
-          const cur = state.prompt?.value ?? "";
-          if (state.prompt && cur.length > 0) {
-            state = { ...state, prompt: { ...state.prompt, value: cur.slice(0, -1) } };
-            draw();
-          }
-          return;
-        }
-        if (key.ctrl && key.name === "u") {
-          if (state.prompt) {
-            state = { ...state, prompt: { ...state.prompt, value: "" } };
-            draw();
-          }
-          return;
-        }
-        if (str && !key.ctrl && !key.meta) {
-          const cleaned = str.replace(/[\r\n]/g, "");
-          if (cleaned && state.prompt) {
-            state = {
-              ...state,
-              prompt: { ...state.prompt, value: state.prompt.value + cleaned }
-            };
-            draw();
-          }
-        }
-        return;
-      }
-      if (state.overlay) {
-        const maxScroll = Math.max(
-          0,
-          state.overlay.lines.length - Math.max(6, (process.stdout.rows || 30) - 9)
-        );
-        if (key.name === "escape" || key.name === "return" || key.name === "enter" || str === "q") {
-          state = { ...state, overlay: null };
-          draw();
-          return;
-        }
-        if (key.name === "up" || str === "k") {
-          state = {
-            ...state,
-            overlay: { ...state.overlay, scroll: Math.max(0, state.overlay.scroll - 1) }
-          };
-          draw();
-          return;
-        }
-        if (key.name === "down" || str === "j") {
-          state = {
-            ...state,
-            overlay: { ...state.overlay, scroll: Math.min(maxScroll, state.overlay.scroll + 1) }
-          };
-          draw();
-          return;
-        }
-        if (key.name === "pageup") {
-          state = {
-            ...state,
-            overlay: { ...state.overlay, scroll: Math.max(0, state.overlay.scroll - 10) }
-          };
-          draw();
-          return;
-        }
-        if (key.name === "pagedown") {
-          state = {
-            ...state,
-            overlay: { ...state.overlay, scroll: Math.min(maxScroll, state.overlay.scroll + 10) }
-          };
-          draw();
-          return;
-        }
-        return;
-      }
-      if (str === "q") {
-        requestExit();
-        return;
-      }
-      if (str === "l") {
-        state = { ...state, locale: state.locale === "zh" ? "en" : "zh" };
-        draw();
-        return;
-      }
-      if (str === "r") {
-        void refreshAll(true).then(() => {
-          setToast(TUI_MESSAGES[state.locale].connect.refreshedToast, "success");
-          draw();
-        }).catch((err) => {
-          setToast(
-            `${TUI_MESSAGES[state.locale].errorPrefix}${err instanceof Error ? err.message : String(err)}`,
-            "error"
-          );
-          draw();
-        });
-        return;
-      }
-      if (str === "1" || str === "2" || str === "3" || str === "4") {
-        const nextTab = Number(str) - 1;
-        state = { ...state, tab: nextTab, cursor: 0, toast: null };
-        if (nextTab === 3) {
-          void refreshAll(true).then(draw).catch(draw);
-        } else {
-          draw();
-        }
-        return;
-      }
-      if (key.name === "tab" || key.name === "right") {
-        const delta = key.shift ? 3 : 1;
-        const nextTab = (state.tab + delta) % 4;
-        state = { ...state, tab: nextTab, cursor: 0, toast: null };
-        if (nextTab === 3) {
-          void refreshAll(true).then(draw).catch(draw);
-        } else {
-          draw();
-        }
-        return;
-      }
-      if (key.name === "left") {
-        const nextTab = (state.tab + 3) % 4;
-        state = { ...state, tab: nextTab, cursor: 0, toast: null };
-        if (nextTab === 3) {
-          void refreshAll(true).then(draw).catch(draw);
-        } else {
-          draw();
-        }
-        return;
-      }
-      const items = getTabMenuItems(state);
-      if (key.name === "up" || str === "k") {
-        if (items.length > 0) {
-          state = {
-            ...state,
-            cursor: (state.cursor - 1 + items.length) % items.length
-          };
-          draw();
-        }
-        return;
-      }
-      if (key.name === "down" || str === "j") {
-        if (items.length > 0) {
-          state = {
-            ...state,
-            cursor: (state.cursor + 1) % items.length
-          };
-          draw();
-        }
-        return;
-      }
-      if (key.name === "return" || key.name === "enter") {
-        if (!busy) {
-          void runSelectedAction();
-        }
-      }
-    };
-    NodeReadline.emitKeypressEvents(process.stdin);
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
-    process.stdin.on("keypress", onKeypress);
-    process.stdout.on("resize", draw);
-    process.on("SIGINT", requestExit);
-    process.on("SIGTERM", requestExit);
-    process.stdout.write("\x1B[?1049h\x1B[?25l");
-    draw();
-  });
-  if (embedded) {
-    await embedded.stop();
-  }
-}
-
 // src/tunnel/cloudflared.ts
-import * as NodeChildProcess3 from "node:child_process";
+import * as NodeChildProcess4 from "node:child_process";
 import * as NodeCrypto9 from "node:crypto";
 import * as NodeFS7 from "node:fs";
 import * as NodeOS4 from "node:os";
@@ -13996,7 +12645,7 @@ function normalizeExternalUrl(raw) {
 }
 function readCommandVersion(binPath) {
   try {
-    const out = NodeChildProcess3.execFileSync(binPath, ["--version"], {
+    const out = NodeChildProcess4.execFileSync(binPath, ["--version"], {
       encoding: "utf8",
       timeout: 3e3
     });
@@ -14113,7 +12762,7 @@ var CloudflareTunnelManager = class {
       const tmpTgz = NodePath8.join(binDir, `cloudflared-${Date.now()}.tgz`);
       NodeFS7.writeFileSync(tmpTgz, bytes);
       try {
-        NodeChildProcess3.execFileSync("tar", ["-xzf", tmpTgz, "-C", binDir], { timeout: 15e3 });
+        NodeChildProcess4.execFileSync("tar", ["-xzf", tmpTgz, "-C", binDir], { timeout: 15e3 });
       } finally {
         try {
           NodeFS7.unlinkSync(tmpTgz);
@@ -14283,7 +12932,7 @@ var CloudflareTunnelManager = class {
       "run"
     ];
     const startedAt = Date.now();
-    const child = NodeChildProcess3.spawn(exePath, args, {
+    const child = NodeChildProcess4.spawn(exePath, args, {
       stdio: ["ignore", "pipe", "pipe"],
       shell: false,
       env: {
@@ -14454,8 +13103,6 @@ function parseCliArgs(argv) {
   let projectsOnly = false;
   let archiveOnly = false;
   let dryRun = false;
-  let once = false;
-  let lang = null;
   const positionals = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -14483,11 +13130,6 @@ function parseCliArgs(argv) {
       archiveOnly = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
-    } else if (arg === "--once") {
-      once = true;
-    } else if (arg === "--lang" && argv[i + 1]) {
-      const next = argv[++i].trim().toLowerCase();
-      if (next === "en" || next === "zh") lang = next;
     } else if (arg === "--no-open") {
       noOpen = true;
     } else {
@@ -14508,19 +13150,16 @@ function parseCliArgs(argv) {
     projectsOnly,
     archiveOnly,
     dryRun,
-    once,
-    lang,
     positionals
   };
 }
 function printHelp() {
   console.log(`
-T3 Reins \u2014 SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunnel + Access Key + Feishu/Webhook/Telegram/Slack)
+T3 Reins \u2014 SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Desktop + Daemon + Tunnel + Access Key + Feishu/Webhook/Telegram/Slack)
 
 \u7528\u6CD5:
-  t3-reins                       \u667A\u80FD\u5165\u53E3\uFF1A\u540E\u53F0\u5DF2\u8FD0\u884C\u65F6\u76F4\u63A5\u6253\u5F00\u914D\u7F6E\u754C\u9762\uFF1B\u672A\u8FD0\u884C\u65F6\u542F\u52A8\u63A7\u5236\u9762
+  t3-reins                       \u667A\u80FD\u5165\u53E3\uFF1A\u540E\u53F0\u5DF2\u8FD0\u884C\u65F6\u6253\u5F00\u914D\u7F6E\u9762\u677F\uFF1B\u672A\u8FD0\u884C\u65F6\u542F\u52A8\u63A7\u5236\u9762
   t3-reins open                  \u5728\u6D4F\u89C8\u5668\u6253\u5F00 Web \u914D\u7F6E\u9762\u677F (http://127.0.0.1:18789/reins)
-  t3-reins tui [\u9009\u9879]            \u6253\u5F00\u4EA4\u4E92\u5F0F\u7EC8\u7AEF TUI \u63A7\u5236\u53F0 (SSH / \u65E0\u6D4F\u89C8\u5668\u73AF\u5883\u9002\u7528\uFF0C\u652F\u6301 --once / --lang)
   t3-reins start [\u9009\u9879]          \u524D\u53F0\u542F\u52A8 SuperAgent \u63A7\u5236\u9762\u3001\u4EE3\u7406\u7F51\u5173\u4E0E\u591A\u6E20\u9053\u63A5\u5165\u5F15\u64CE (\u9ED8\u8BA4\u7AEF\u53E3 18789)
   t3-reins service install       \u5B89\u88C5\u7CFB\u7EDF\u7EA7\u5E38\u9A7B\u540E\u53F0\u670D\u52A1 (launchd/systemd/schtasks) \u5E76\u5B89\u88C5\u5168\u5C40 CLI
   t3-reins service status        \u67E5\u770B\u540E\u53F0\u5E38\u9A7B\u670D\u52A1\u8FD0\u884C\u72B6\u6001\u4E0E\u5168\u5C40\u547D\u4EE4\u8DEF\u5F84
@@ -14545,8 +13184,6 @@ T3 Reins \u2014 SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tu
   --projects-only           \u4EC5\u8FC1\u79FB\u5DE5\u4F5C\u533A\u9879\u76EE\u5230 T3 Code\uFF0C\u4E0D\u5BFC\u51FA\u5386\u53F2\u5F52\u6863
   --archive-only            \u4EC5\u5BFC\u51FA Markdown \u5BF9\u8BDD\u5F52\u6863\uFF0C\u4E0D\u8FDE\u63A5 T3 Code \u521B\u5EFA\u9879\u76EE
   --dry-run                 \u4EC5\u9884\u6F14\u7EDF\u8BA1\uFF0C\u4E0D\u521B\u5EFA\u9879\u76EE\u4E5F\u4E0D\u5199\u5F52\u6863\u6587\u4EF6
-  --once                    \u4EC5\u6253\u5370\u4E00\u6B21 TUI \u753B\u9762\u5FEB\u7167\u5E76\u9000\u51FA
-  --lang <en|zh>            \u6307\u5B9A TUI \u8BED\u8A00 (en \u6216 zh)
   --no-open                 \u542F\u52A8\u65F6\u4E0D\u81EA\u52A8\u6253\u5F00\u6D4F\u89C8\u5668
 `);
 }
@@ -14572,69 +13209,13 @@ async function probeRunningReins(origin) {
     return { ok: false, publicUrl: null };
   }
 }
-async function launchTuiMode(opts) {
-  const targetPort = opts.port || 18789;
-  await runTui({
-    host: opts.host,
-    port: targetPort,
-    once: opts.once,
-    lang: opts.lang,
-    startEmbedded: async () => {
-      const dbPath = NodePath9.join(opts.dataDir, "state.sqlite");
-      const store = new ReinsStore(dbPath, opts.dataDir);
-      const t3Client = new T3RpcClient({
-        store,
-        explicitOrigin: opts.t3Origin,
-        t3HomeDir: opts.t3Home
-      });
-      const tunnel = new CloudflareTunnelManager({
-        store,
-        dataDir: opts.dataDir,
-        localPort: targetPort
-      });
-      const accessKey = new AccessKeyService(store);
-      const entries = new EntryService(store, t3Client);
-      const daemon = new DaemonServiceManager({
-        projectRoot: PROJECT_ROOT,
-        dataDir: opts.dataDir,
-        defaultPort: targetPort,
-        defaultHost: opts.host
-      });
-      const proxy = new ReinsProxyServer({
-        host: opts.host,
-        port: opts.port,
-        t3Client,
-        tunnel,
-        accessKey,
-        entries,
-        daemon
-      });
-      const actualPort = await proxy.listen();
-      await t3Client.start();
-      await entries.start();
-      await tunnel.autoStartIfConfigured();
-      return {
-        origin: `http://${opts.host}:${actualPort}`,
-        stop: async () => {
-          await tunnel.stop().catch(() => {
-          });
-          entries.stop();
-          t3Client.stop();
-          await proxy.close().catch(() => {
-          });
-          store.close();
-        }
-      };
-    }
-  });
-}
 function tryOpenBrowser(url) {
   if (process.platform === "darwin") {
-    NodeChildProcess4.spawn("open", [url], { stdio: "ignore", detached: true }).unref();
+    NodeChildProcess5.spawn("open", [url], { stdio: "ignore", detached: true }).unref();
   } else if (process.platform === "linux") {
-    NodeChildProcess4.spawn("xdg-open", [url], { stdio: "ignore", detached: true }).unref();
+    NodeChildProcess5.spawn("xdg-open", [url], { stdio: "ignore", detached: true }).unref();
   } else if (process.platform === "win32") {
-    NodeChildProcess4.spawn("cmd", ["/c", "start", "", url], {
+    NodeChildProcess5.spawn("cmd", ["/c", "start", "", url], {
       stdio: "ignore",
       detached: true
     }).unref();
@@ -14643,16 +13224,11 @@ function tryOpenBrowser(url) {
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const rawCmd = opts.positionals[0];
-  const isBare = !rawCmd;
   const cmd = rawCmd ?? "start";
   const subCmd = opts.positionals[1];
   const rest = opts.positionals.slice(2);
   if (cmd === "--help" || cmd === "-h" || cmd === "help") {
     printHelp();
-    return;
-  }
-  if (cmd === "tui" || cmd === "ui") {
-    await launchTuiMode(opts);
     return;
   }
   if (cmd === "open" || cmd === "web" || cmd === "panel" || cmd === "config") {
@@ -14662,7 +13238,7 @@ async function main() {
     const probe = await probeRunningReins(origin);
     if (!probe.ok) {
       console.error(`\u5C1A\u672A\u68C0\u6D4B\u5230\u8FD0\u884C\u4E2D\u7684 T3 Reins \u670D\u52A1 (${origin})\u3002`);
-      console.error("\u53EF\u8FD0\u884C `t3-reins service install` \u5B89\u88C5\u540E\u53F0\u5E38\u9A7B\uFF0C\u6216\u8FD0\u884C `t3-reins start` / `t3-reins tui`\u3002");
+      console.error("\u53EF\u8FD0\u884C `t3-reins service install` \u5B89\u88C5\u540E\u53F0\u5E38\u9A7B\uFF0C\u6216\u8FD0\u884C `t3-reins start` \u542F\u52A8\u684C\u9762/Web \u63A7\u5236\u9762\u3002");
       process.exitCode = 1;
       return;
     }
@@ -14670,13 +13246,8 @@ async function main() {
     if (probe.publicUrl) {
       console.log(`\u516C\u7F51\u8FDC\u7A0B\u5165\u53E3: ${probe.publicUrl}/reins`);
     }
-    console.log("\u7EC8\u7AEF\u914D\u7F6E\u9762\u677F: t3-reins tui");
-    if (!opts.noOpen) {
-      if (isGraphicalSession()) {
-        tryOpenBrowser(controlUrl2);
-      } else if (process.stdin.isTTY && process.stdout.isTTY) {
-        await launchTuiMode(opts);
-      }
+    if (!opts.noOpen && isGraphicalSession()) {
+      tryOpenBrowser(controlUrl2);
     }
     return;
   }
@@ -14686,16 +13257,11 @@ async function main() {
     const controlUrl2 = `${origin}/reins`;
     const probe = await probeRunningReins(origin);
     if (probe.ok) {
-      if (isBare && !opts.noOpen && !isGraphicalSession() && process.stdin.isTTY && process.stdout.isTTY) {
-        await launchTuiMode(opts);
-        return;
-      }
       console.log("T3 Reins \u5DF2\u5728\u540E\u53F0\u8FD0\u884C\uFF1A");
       console.log(`  Web \u914D\u7F6E\u9762\u677F: ${controlUrl2}`);
       if (probe.publicUrl) {
         console.log(`  \u516C\u7F51\u8FDC\u7A0B\u5165\u53E3: ${probe.publicUrl}/reins`);
       }
-      console.log("  \u7EC8\u7AEF\u914D\u7F6E\u9762\u677F: t3-reins tui");
       if (!opts.noOpen && isGraphicalSession()) {
         tryOpenBrowser(controlUrl2);
       }

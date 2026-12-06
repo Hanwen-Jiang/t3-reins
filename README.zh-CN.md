@@ -39,13 +39,24 @@ T3 Reins 通过只读探测与标准 WebSocket RPC（`orchestrationProtocol=2`�
 - **中英文双语控制台 (`/reins`)**
   - **EN / 中文 & 浅色 / 深色切换**：控制台界面、接入点 Schema、AI 配置指令与登录页支持无缝切换。
   - **真实界面截图引导**：所有配对、隧道与渠道引导均采用精简的一句话提示搭配真实界面截图。
-- **三端原生常驻服务 & 交互式终端 TUI**
-  - 原生适配 **macOS**（`launchd`）、**Linux**（`systemd --user`）与 **Windows**（`schtasks` 计划任务 + 隐藏保活脚本），开机自启、崩溃自动拉起，并自动安装全局 CLI（`t3-reins` / `t3-reins.cmd`）。
-  - 提供零外部依赖的 **交互式双语终端控制台（`t3-reins tui`）**，在无浏览器、SSH 远程开发或无头服务器上即可全键盘完成配对、隧道、密钥锁、多渠道接入与日志管理。
+- **三端独立桌面客户端（Tauri v2 + 状态栏托盘）& 后台常驻**
+  - 提供 **macOS**（`.dmg`）、**Windows**（`.exe` / `.msi`）与 **Linux**（`.AppImage` / `.deb`）原生轻量桌面客户端，内置便携 Node.js 22 运行时，**零依赖双击即用**，支持状态栏/系统托盘一键打开控制台与关闭最小化到托盘。
+  - 无桌面服务器环境也可通过 `launchd` / `systemd --user` / `schtasks` 注册开机常驻服务与全局 CLI（`t3-reins open`）。
 
 ---
 
-## 一键安装（macOS / Linux / Windows）
+## 下载桌面客户端（推荐，零依赖开箱即用）
+
+前往 [GitHub Releases](https://github.com/Hanwen-Jiang/t3-reins/releases) 下载对应系统的安装包，无需预装 Node.js / Git / 编译环境：
+- **macOS（Apple Silicon M 系列 / Intel）**：`T3 Reins_<ver>_aarch64.dmg` / `T3 Reins_<ver>_x64.dmg`
+- **Windows (x64)**：`T3 Reins_<ver>_x64-setup.exe` / `.msi`
+- **Linux (x64)**：`T3 Reins_<ver>_amd64.AppImage` / `.deb`
+
+启动后会在系统状态栏 / 托盘驻留图标，自动拉起本地网关并展示完整控制面板（点击关闭按钮自动收起到托盘继续保活）。
+
+---
+
+## 服务器 / 命令行一键安装（macOS / Linux / Windows）
 
 **零前置依赖开箱即用**：无需提前安装 Git 或 pnpm，也无需手动编译；若本机缺少 Node.js >= 22.16，脚本会自动下载隔离版便携 Node 22.16 并直接安装预打包成品与后台常驻服务：
 
@@ -94,8 +105,6 @@ pnpm run build
 
 ```bash
 t3-reins open               # 在浏览器一键打开 Web 配置界面 (http://127.0.0.1:18789/reins)
-t3-reins tui                # 打开交互式终端 TUI 控制台（支持 EN / 中文 与 SSH 远端操控）
-t3-reins tui --once         # 输出单帧 TUI 状态快照并退出
 t3-reins service status     # 查看常驻运行状态与 PID
 t3-reins service restart    # 重启后台常驻服务
 t3-reins service logs       # 查看 stdout/stderr 运行日志

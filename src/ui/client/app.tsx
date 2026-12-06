@@ -62,6 +62,25 @@ function App() {
     void reloadAll();
   }, [reloadAll]);
 
+  useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    const onDocClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target !== "_blank") return;
+      const href = anchor.href;
+      if (!/^https?:\/\//i.test(href)) return;
+      event.preventDefault();
+      void fetch("/api/reins/open-external", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: href }),
+      });
+    };
+    document.addEventListener("click", onDocClick);
+    return () => document.removeEventListener("click", onDocClick);
+  }, []);
+
   const t3Ok = Boolean(status?.t3.connected);
   const tunOk = status?.tunnel.status === "running" && Boolean(status?.tunnel.publicUrl);
   const akOk = Boolean(status?.accessKey.enabled);

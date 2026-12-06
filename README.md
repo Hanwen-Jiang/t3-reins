@@ -39,13 +39,24 @@ Feishu / Lark · Telegram · Slack · CI/Alert Webhooks · Remote Web & Mobile
 - **Visual Bilingual Console (`/reins`)**
   - **EN / 中文 & Light / Dark**: Instant language and theme switching across the console, schemas, AI setup prompts, and login gate.
   - **Concise Screenshot Guides**: Real UI captures paired with one-line cues instead of walls of documentation.
-- **Always-On Cross-OS Daemon & Interactive Terminal TUI**
-  - Register `t3-reins` as a native user-level background service on **macOS** (`launchd`), **Linux** (`systemd --user`), or **Windows** (`schtasks` / hidden PowerShell wrapper), with global `t3-reins` CLI (`~/.local/bin/t3-reins` or `.cmd`).
-  - Run `t3-reins tui` over SSH or on headless servers for a zero-dependency interactive bilingual (`EN / 中文`) terminal control plane.
+- **Self-Contained Cross-OS Desktop Client & Background Daemon**
+  - Native **Tauri v2** Desktop & Menu Bar / System Tray app for **macOS** (`.dmg`), **Windows** (`.exe` / `.msi`), and **Linux** (`.deb` / `.AppImage`), with a bundled Node.js 22 runtime (zero prerequisites — double-click to launch).
+  - Or run headless as a native user-level background service (`launchd` / `systemd --user` / `schtasks`) with `t3-reins open` and global CLI.
 
 ---
 
-## One-Line Install (macOS / Linux / Windows)
+## Install Desktop Client (Recommended)
+
+Download the prebuilt installer for your OS from [GitHub Releases](https://github.com/Hanwen-Jiang/t3-reins/releases) — **zero Node.js / Git / build tools required**:
+- **macOS (Apple Silicon / Intel)**: `T3 Reins_<ver>_aarch64.dmg` / `T3 Reins_<ver>_x64.dmg`
+- **Windows (x64)**: `T3 Reins_<ver>_x64-setup.exe` / `.msi`
+- **Linux (x64)**: `T3 Reins_<ver>_amd64.AppImage` / `.deb`
+
+Once open, T3 Reins lives in your Menu Bar / System Tray, automatically keeps the local SuperAgent gateway online at `http://127.0.0.1:18789/reins`, and closes to tray cleanly.
+
+---
+
+## One-Line Headless / Server Install (macOS / Linux / Windows)
 
 **Zero prerequisites** — no Git, no pnpm, and no manual build needed (automatically downloads prebuilt release artifacts and bootstraps portable Node.js 22.16 if your system lacks Node >= 22.16):
 
@@ -90,12 +101,10 @@ This links `~/.local/bin/t3-reins` (or `t3-reins.cmd` on Windows) and registers 
 - **Linux**: `~/.config/systemd/user/t3-reins.service` (`systemd --user`)
 - **Windows**: `T3ReinsAgent` Scheduled Task (`schtasks` via `~/.t3-reins/service/launch-hidden.vbs`)
 
-Useful daemon & TUI commands:
+Useful CLI & daemon commands:
 
 ```bash
 t3-reins open               # Open the Web Control Plane in your browser
-t3-reins tui                # Open interactive terminal TUI (EN / 中文, SSH-friendly)
-t3-reins tui --once         # Print one snapshot frame and exit
 t3-reins service status     # Inspect PID, ports & CLI path
 t3-reins service restart    # Restart background service
 t3-reins service logs       # Tail stdout/stderr logs

@@ -10,7 +10,6 @@ import { ReinsProxyServer } from "./proxy.ts";
 import { DaemonServiceManager } from "./service/daemon.ts";
 import { ReinsStore } from "./store.ts";
 import { T3RpcClient } from "./t3Client.ts";
-import { runTui } from "./tui/app.ts";
 import { CloudflareTunnelManager } from "./tunnel/cloudflared.ts";
 
 const __dirname = NodePath.dirname(NodeUrl.fileURLToPath(import.meta.url));
@@ -30,8 +29,6 @@ interface CliOptions {
   readonly projectsOnly: boolean;
   readonly archiveOnly: boolean;
   readonly dryRun: boolean;
-  readonly once: boolean;
-  readonly lang: "en" | "zh" | null;
   readonly positionals: string[];
 }
 
@@ -55,8 +52,6 @@ function parseCliArgs(argv: string[]): CliOptions {
   let projectsOnly = false;
   let archiveOnly = false;
   let dryRun = false;
-  let once = false;
-  let lang: "en" | "zh" | null = null;
   const positionals: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -85,11 +80,6 @@ function parseCliArgs(argv: string[]): CliOptions {
       archiveOnly = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
-    } else if (arg === "--once") {
-      once = true;
-    } else if (arg === "--lang" && argv[i + 1]) {
-      const next = argv[++i]!.trim().toLowerCase();
-      if (next === "en" || next === "zh") lang = next;
     } else if (arg === "--no-open") {
       noOpen = true;
     } else {
@@ -111,20 +101,17 @@ function parseCliArgs(argv: string[]): CliOptions {
     projectsOnly,
     archiveOnly,
     dryRun,
-    once,
-    lang,
     positionals,
   };
 }
 
 function printHelp(): void {
   console.log(`
-T3 Reins — SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunnel + Access Key + Feishu/Webhook/Telegram/Slack)
+T3 Reins — SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Desktop + Daemon + Tunnel + Access Key + Feishu/Webhook/Telegram/Slack)
 
 用法:
-  t3-reins                       智能入口：后台已运行时直接打开配置界面；未运行时启动控制面
+  t3-reins                       智能入口：后台已运行时打开配置面板；未运行时启动控制面
   t3-reins open                  在浏览器打开 Web 配置面板 (http://127.0.0.1:18789/reins)
-  t3-reins tui [选项]            打开交互式终端 TUI 控制台 (SSH / 无浏览器环境适用，支持 --once / --lang)
   t3-reins start [选项]          前台启动 SuperAgent 控制面、代理网关与多渠道接入引擎 (默认端口 18789)
   t3-reins service install       安装系统级常驻后台服务 (launchd/systemd/schtasks) 并安装全局 CLI
   t3-reins service status        查看后台常驻服务运行状态与全局命令路径
@@ -149,8 +136,6 @@ T3 Reins — SuperAgent Control Plane & Multi-Channel Gateway for T3 Code (Tunne
   --projects-only           仅迁移工作区项目到 T3 Code，不导出历史归档
   --archive-only            仅导出 Markdown 对话归档，不连接 T3 Code 创建项目
   --dry-run                 仅预演统计，不创建项目也不写归档文件
-  --once                    仅打印一次 TUI 画面快照并退出
-  --lang <en|zh>            指定 TUI 语言 (en 或 zh)
   --no-open                 启动时不自动打开浏览器
 `);
 }
@@ -181,61 +166,6 @@ async function probeRunningReins(
   }
 }
 
-async function launchTuiMode(opts: CliOptions): Promise<void> {
-  const targetPort = opts.port || 18789;
-  await runTui({
-    host: opts.host,
-    port: targetPort,
-    once: opts.once,
-    lang: opts.lang,
-    startEmbedded: async () => {
-      const dbPath = NodePath.join(opts.dataDir, "state.sqlite");
-      const store = new ReinsStore(dbPath, opts.dataDir);
-      const t3Client = new T3RpcClient({
-        store,
-        explicitOrigin: opts.t3Origin,
-        t3HomeDir: opts.t3Home,
-      });
-      const tunnel = new CloudflareTunnelManager({
-        store,
-        dataDir: opts.dataDir,
-        localPort: targetPort,
-      });
-      const accessKey = new AccessKeyService(store);
-      const entries = new EntryService(store, t3Client);
-      const daemon = new DaemonServiceManager({
-        projectRoot: PROJECT_ROOT,
-        dataDir: opts.dataDir,
-        defaultPort: targetPort,
-        defaultHost: opts.host,
-      });
-      const proxy = new ReinsProxyServer({
-        host: opts.host,
-        port: opts.port,
-        t3Client,
-        tunnel,
-        accessKey,
-        entries,
-        daemon,
-      });
-      const actualPort = await proxy.listen();
-      await t3Client.start();
-      await entries.start();
-      await tunnel.autoStartIfConfigured();
-      return {
-        origin: `http://${opts.host}:${actualPort}`,
-        stop: async () => {
-          await tunnel.stop().catch(() => {});
-          entries.stop();
-          t3Client.stop();
-          await proxy.close().catch(() => {});
-          store.close();
-        },
-      };
-    },
-  });
-}
-
 function tryOpenBrowser(url: string): void {
   if (process.platform === "darwin") {
     NodeChildProcess.spawn("open", [url], { stdio: "ignore", detached: true }).unref();
@@ -252,18 +182,12 @@ function tryOpenBrowser(url: string): void {
 async function main(): Promise<void> {
   const opts = parseCliArgs(process.argv.slice(2));
   const rawCmd = opts.positionals[0];
-  const isBare = !rawCmd;
   const cmd = rawCmd ?? "start";
   const subCmd = opts.positionals[1];
   const rest = opts.positionals.slice(2);
 
   if (cmd === "--help" || cmd === "-h" || cmd === "help") {
     printHelp();
-    return;
-  }
-
-  if (cmd === "tui" || cmd === "ui") {
-    await launchTuiMode(opts);
     return;
   }
 
@@ -275,7 +199,7 @@ async function main(): Promise<void> {
 
     if (!probe.ok) {
       console.error(`尚未检测到运行中的 T3 Reins 服务 (${origin})。`);
-      console.error("可运行 `t3-reins service install` 安装后台常驻，或运行 `t3-reins start` / `t3-reins tui`。");
+      console.error("可运行 `t3-reins service install` 安装后台常驻，或运行 `t3-reins start` 启动桌面/Web 控制面。");
       process.exitCode = 1;
       return;
     }
@@ -284,13 +208,8 @@ async function main(): Promise<void> {
     if (probe.publicUrl) {
       console.log(`公网远程入口: ${probe.publicUrl}/reins`);
     }
-    console.log("终端配置面板: t3-reins tui");
-    if (!opts.noOpen) {
-      if (isGraphicalSession()) {
-        tryOpenBrowser(controlUrl);
-      } else if (process.stdin.isTTY && process.stdout.isTTY) {
-        await launchTuiMode(opts);
-      }
+    if (!opts.noOpen && isGraphicalSession()) {
+      tryOpenBrowser(controlUrl);
     }
     return;
   }
@@ -301,16 +220,11 @@ async function main(): Promise<void> {
     const controlUrl = `${origin}/reins`;
     const probe = await probeRunningReins(origin);
     if (probe.ok) {
-      if (isBare && !opts.noOpen && !isGraphicalSession() && process.stdin.isTTY && process.stdout.isTTY) {
-        await launchTuiMode(opts);
-        return;
-      }
       console.log("T3 Reins 已在后台运行：");
       console.log(`  Web 配置面板: ${controlUrl}`);
       if (probe.publicUrl) {
         console.log(`  公网远程入口: ${probe.publicUrl}/reins`);
       }
-      console.log("  终端配置面板: t3-reins tui");
       if (!opts.noOpen && isGraphicalSession()) {
         tryOpenBrowser(controlUrl);
       }

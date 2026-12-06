@@ -128,7 +128,7 @@ fi
 echo ""
 echo "T3 Reins installed cleanly -> ${INSTALL_DIR}"
 echo "  Open Web UI:  t3-reins open   (http://127.0.0.1:18789/reins)"
-echo "  Open TUI:     t3-reins tui"
+echo "  Proxy Root:   http://127.0.0.1:18789/"
 if [ "${T3_REINS_SKIP_SERVICE:-0}" != "1" ]; then
   echo "  CLI Path:     $HOME/.local/bin/t3-reins"
 fi
