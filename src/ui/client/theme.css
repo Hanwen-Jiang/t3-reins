@@ -1,80 +1,82 @@
-/* T3 Reins Native Desktop App Shell · 4-Plane Surface, Grouped Controls & Overscroll Lock */
+/* T3 Reins Native Desktop App Shell · Pure White / Pure Black Monochrome */
 :root {
   color-scheme: light;
   --aui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --aui-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
-  --aui-primary: #2563eb;
+  --aui-primary: #111111;
   --aui-on-primary: #ffffff;
-  --aui-focus: rgba(37, 99, 235, 0.45);
+  --aui-focus: rgba(0, 0, 0, 0.28);
   --aui-radius: 9px;
   --aui-radius-sm: 7px;
   --aui-radius-lg: 11px;
 
-  /* 4 Light Elevation Planes: Frame -> Canvas -> Card -> Well */
-  --reins-frame-bg: #eaedf2;
-  --reins-canvas-bg: #f5f7fa;
+  /* Light Mode: 100% Pure White & Achromatic Neutral Grays (R=G=B) */
+  --reins-frame-bg: #ffffff;
+  --reins-canvas-bg: #ffffff;
   --aui-surface: #ffffff;
-  --reins-field-bg: #fcfdff;
-  --reins-field-readonly: #f2f4f8;
-  --reins-surface-subtle: #f1f4f8;
+  --reins-field-bg: #ffffff;
+  --reins-field-readonly: #f7f7f7;
+  --reins-surface-subtle: #fafafa;
   --reins-shot-bg: #ffffff;
 
-  --aui-ink: #0f172a;
-  --reins-ink: #0f172a;
-  --reins-label-ink: #1e293b;
-  --aui-muted: #64748b;
-  --reins-muted: #64748b;
-  --reins-border: rgba(15, 23, 42, 0.085);
-  --reins-border-soft: rgba(15, 23, 42, 0.055);
-  --aui-border: rgba(15, 23, 42, 0.085);
-  --aui-border-strong: rgba(15, 23, 42, 0.16);
-  --reins-field-border: rgba(15, 23, 42, 0.11);
-  --reins-field-border-hover: rgba(15, 23, 42, 0.2);
-  --reins-field-inset: rgba(15, 23, 42, 0.03);
-  --aui-shadow-card: 0 0 0 1px rgba(15, 23, 42, 0.075), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --aui-ink: #0a0a0a;
+  --reins-ink: #0a0a0a;
+  --reins-label-ink: #171717;
+  --aui-muted: #737373;
+  --reins-muted: #737373;
+  --reins-border: rgba(0, 0, 0, 0.085);
+  --reins-border-soft: rgba(0, 0, 0, 0.06);
+  --aui-border: rgba(0, 0, 0, 0.085);
+  --aui-border-strong: rgba(0, 0, 0, 0.18);
+  --reins-field-border: rgba(0, 0, 0, 0.12);
+  --reins-field-border-hover: rgba(0, 0, 0, 0.24);
+  --reins-field-inset: rgba(0, 0, 0, 0.02);
+  --aui-shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.085);
 
-  --reins-nav-hover: rgba(15, 23, 42, 0.045);
+  --reins-nav-hover: rgba(0, 0, 0, 0.045);
+  --reins-nav-active: rgba(0, 0, 0, 0.06);
   --reins-led-ok: #10b981;
   --reins-led-warn: #f59e0b;
   --reins-led-err: #ef4444;
-  --reins-led-off: #94a3b8;
+  --reins-led-off: #9ca3af;
 }
 
 html.dark,
 html[data-theme="dark"] {
   color-scheme: dark;
-  --aui-primary: #3b82f6;
-  --aui-on-primary: #ffffff;
-  --aui-focus: rgba(96, 165, 250, 0.55);
+  --aui-primary: #ededed;
+  --aui-on-primary: #0a0a0a;
+  --aui-focus: rgba(255, 255, 255, 0.32);
 
-  /* 4 Dark Elevation Planes: Frame -> Canvas -> Card -> Recessed Well */
-  --reins-frame-bg: #0a0c10;
-  --reins-canvas-bg: #10131a;
-  --aui-surface: #161a23;
-  --reins-field-bg: #0d1017;
-  --reins-field-readonly: #11151e;
-  --reins-surface-subtle: #11151e;
-  --reins-shot-bg: #111520;
+  /* Dark Mode: 100% Pure Black & Achromatic Neutral Grays (R=G=B) */
+  --reins-frame-bg: #000000;
+  --reins-canvas-bg: #000000;
+  --aui-surface: #0a0a0a;
+  --reins-field-bg: #000000;
+  --reins-field-readonly: #0f0f0f;
+  --reins-surface-subtle: #0d0d0d;
+  --reins-shot-bg: #0a0a0a;
 
-  --aui-ink: #f1f5f9;
-  --reins-ink: #f1f5f9;
-  --reins-label-ink: #cbd5e1;
-  --aui-muted: #8b98ad;
-  --reins-muted: #8b98ad;
-  --reins-border: rgba(255, 255, 255, 0.08);
-  --reins-border-soft: rgba(255, 255, 255, 0.055);
-  --aui-border: rgba(255, 255, 255, 0.08);
-  --aui-border-strong: rgba(255, 255, 255, 0.16);
-  --reins-field-border: rgba(255, 255, 255, 0.1);
-  --reins-field-border-hover: rgba(255, 255, 255, 0.18);
-  --reins-field-inset: rgba(0, 0, 0, 0.28);
-  --aui-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 0 0 1px rgba(255, 255, 255, 0.075), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --aui-ink: #fafafa;
+  --reins-ink: #fafafa;
+  --reins-label-ink: #e5e5e5;
+  --aui-muted: #8a8a8a;
+  --reins-muted: #8a8a8a;
+  --reins-border: rgba(255, 255, 255, 0.1);
+  --reins-border-soft: rgba(255, 255, 255, 0.065);
+  --aui-border: rgba(255, 255, 255, 0.1);
+  --aui-border-strong: rgba(255, 255, 255, 0.22);
+  --reins-field-border: rgba(255, 255, 255, 0.13);
+  --reins-field-border-hover: rgba(255, 255, 255, 0.24);
+  --reins-field-inset: rgba(0, 0, 0, 0.4);
+  --aui-shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.1);
 
-  --reins-nav-hover: rgba(255, 255, 255, 0.05);
+  --reins-nav-hover: rgba(255, 255, 255, 0.06);
+  --reins-nav-active: rgba(255, 255, 255, 0.09);
   --reins-led-ok: #34d399;
   --reins-led-warn: #fbbf24;
   --reins-led-err: #f87171;
-  --reins-led-off: #64748b;
+  --reins-led-off: #666666;
 }
 
 *,
@@ -101,7 +103,7 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Native Desktop 2-Pane Workspace Shell */
+/* Native Desktop 2-Pane Flush Monochrome Shell */
 .reins-shell {
   width: 100%;
   height: 100%;
@@ -120,6 +122,7 @@ body,
   overscroll-behavior: none;
   padding: 12px 10px 10px;
   gap: 14px;
+  background: var(--reins-frame-bg);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -147,15 +150,14 @@ body,
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #fff;
+  background: var(--reins-ink);
+  color: var(--reins-frame-bg);
   display: grid;
   place-items: center;
   font-size: 11px;
   font-weight: 750;
   letter-spacing: -0.02em;
   flex-shrink: 0;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(37, 99, 235, 0.35);
 }
 
 .reins-brand-title {
@@ -171,7 +173,7 @@ body,
   color: var(--reins-muted);
   padding: 2px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--reins-ink) 5%, transparent);
+  background: color-mix(in srgb, var(--reins-ink) 6%, transparent);
   flex-shrink: 0;
 }
 
@@ -199,7 +201,7 @@ body,
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .reins-nav-item:hover {
@@ -208,21 +210,20 @@ body,
 }
 
 .reins-nav-item[data-active="true"] {
-  background: var(--aui-surface);
+  background: var(--reins-nav-active);
   color: var(--reins-ink);
   font-weight: 600;
-  box-shadow: 0 0 0 1px var(--reins-border), 0 1px 2px rgba(0, 0, 0, 0.045);
 }
 
 .reins-nav-icon {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  opacity: 0.78;
+  opacity: 0.72;
 }
 
 .reins-nav-item[data-active="true"] .reins-nav-icon {
-  color: var(--aui-primary);
+  color: var(--reins-ink);
   opacity: 1;
 }
 
@@ -241,13 +242,13 @@ body,
   padding: 2px 4px;
   border-radius: 4px;
   color: var(--reins-muted);
-  background: color-mix(in srgb, var(--reins-ink) 5%, transparent);
-  opacity: 0.68;
+  background: color-mix(in srgb, var(--reins-ink) 6%, transparent);
+  opacity: 0.72;
   flex-shrink: 0;
 }
 
 .reins-nav-item[data-active="true"] .reins-kbd {
-  opacity: 0.9;
+  opacity: 0.95;
 }
 
 .reins-nav-count {
@@ -256,7 +257,7 @@ body,
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--reins-ink) 7%, transparent);
+  background: color-mix(in srgb, var(--reins-ink) 8%, transparent);
   color: var(--reins-ink);
   flex-shrink: 0;
 }
@@ -311,13 +312,12 @@ body,
   background: var(--aui-surface);
   color: var(--reins-ink);
   border: 1px solid var(--reins-border);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03);
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .reins-sidebar-t3btn:hover {
   border-color: var(--aui-border-strong);
-  background: color-mix(in srgb, var(--aui-surface) 92%, var(--aui-primary));
+  background: var(--reins-nav-hover);
 }
 
 .reins-sidebar-switches {
@@ -326,13 +326,14 @@ body,
   gap: 6px;
 }
 
-/* Right Inset Rounded Workspace Sheet */
+/* Flush Pure White / Pure Black Right Workspace Sheet */
 .reins-workspace {
-  margin: 7px 7px 7px 0;
-  border-radius: 11px;
+  margin: 0;
+  border-radius: 0;
   background: var(--reins-canvas-bg);
-  border: 1px solid var(--aui-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 2px 10px rgba(0, 0, 0, 0.045);
+  border: 0;
+  border-left: 1px solid var(--reins-border);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -344,9 +345,9 @@ body,
 .reins-pane-header {
   height: 46px;
   flex-shrink: 0;
-  padding: 0 20px;
+  padding: 0 22px;
   border-bottom: 1px solid var(--reins-border);
-  background: color-mix(in srgb, var(--reins-canvas-bg) 94%, transparent);
+  background: var(--reins-canvas-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -378,7 +379,7 @@ body,
   overflow-x: hidden;
   overscroll-behavior: none;
   scrollbar-gutter: stable;
-  padding: 16px 20px 20px;
+  padding: 18px 22px 22px;
 }
 
 .reins-canvas-scroll::-webkit-scrollbar,
@@ -394,14 +395,14 @@ body,
 .reins-native-list::-webkit-scrollbar-thumb,
 .reins-log-pre::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.28);
+  background: rgba(128, 128, 128, 0.28);
 }
 
 .reins-canvas-scroll::-webkit-scrollbar-thumb:hover,
 .reins-nav-list::-webkit-scrollbar-thumb:hover,
 .reins-native-list::-webkit-scrollbar-thumb:hover,
 .reins-log-pre::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(128, 128, 128, 0.45);
 }
 
 .reins-canvas-inner {
@@ -413,7 +414,7 @@ body,
   gap: 14px;
 }
 
-/* Native macOS / OrbStack Grouped Control Primitives */
+/* Native macOS Grouped Control Primitives */
 .reins-section-label {
   display: flex;
   align-items: center;
@@ -518,11 +519,11 @@ body,
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: box-shadow 0.14s ease, background-color 0.14s ease;
+  transition: box-shadow 0.14s ease;
 }
 
 .reins-stat-tile:hover {
-  box-shadow: 0 0 0 1px var(--aui-border-strong), 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 0 0 1px var(--aui-border-strong);
 }
 
 .reins-stat-tile-left {
@@ -612,7 +613,7 @@ body,
   border-color: var(--aui-border-strong);
 }
 
-/* Tabbed Terminal Log Console (System Tab) */
+/* Tabbed Monochrome Log Console (System Tab) */
 .reins-log-panel {
   display: flex;
   flex-direction: column;
@@ -621,8 +622,8 @@ body,
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--reins-border);
-  background: #0c0f16;
-  color: #dbe4f0;
+  background: var(--aui-surface);
+  color: var(--reins-ink);
 }
 
 .reins-log-bar {
@@ -633,14 +634,14 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: #131722;
+  border-bottom: 1px solid var(--reins-border-soft);
+  background: var(--reins-surface-subtle);
 }
 
 .reins-log-path {
   font-family: var(--aui-font-mono);
   font-size: 11px;
-  color: #8b98ad;
+  color: var(--reins-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -718,7 +719,7 @@ body,
   text-align: right;
 }
 
-/* affectUI Desktop Elevation & Micro-Polish Overrides */
+/* affectUI Pure Monochrome Overrides */
 .ui-crdc__head {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--reins-border-soft);
@@ -753,7 +754,7 @@ body,
   --ui-tfc-readonly: var(--reins-field-readonly);
   --ui-tfc-shadow: 0 0 0 1px var(--reins-field-border), inset 0 1px 1px var(--reins-field-inset);
   --ui-tfc-shadow-hover: 0 0 0 1px var(--reins-field-border-hover), inset 0 1px 1px var(--reins-field-inset);
-  --ui-tfc-shadow-focus: 0 0 0 1px var(--aui-primary), 0 0 0 3px color-mix(in srgb, var(--aui-primary) 18%, transparent);
+  --ui-tfc-shadow-focus: 0 0 0 1px var(--aui-border-strong), 0 0 0 3px color-mix(in srgb, var(--reins-ink) 10%, transparent);
 }
 
 .ui-selc {
@@ -761,7 +762,7 @@ body,
   --ui-selc-menu: var(--aui-surface);
   --ui-selc-shadow: 0 0 0 1px var(--reins-field-border), inset 0 1px 1px var(--reins-field-inset);
   --ui-selc-shadow-hover: 0 0 0 1px var(--reins-field-border-hover), inset 0 1px 1px var(--reins-field-inset);
-  --ui-selc-shadow-open: 0 0 0 1px var(--aui-primary), 0 0 0 3px color-mix(in srgb, var(--aui-primary) 18%, transparent);
+  --ui-selc-shadow-open: 0 0 0 1px var(--aui-border-strong), 0 0 0 3px color-mix(in srgb, var(--reins-ink) 10%, transparent);
 }
 
 .ui-tfc[data-readonly] .ui-tfc__box {
@@ -771,12 +772,14 @@ body,
 
 html.dark .ui-swc__input:checked + .ui-swc__track .ui-swc__thumb,
 html[data-theme="dark"] .ui-swc__input:checked + .ui-swc__track .ui-swc__thumb {
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  background: #0a0a0a;
+  box-shadow: none;
 }
 
 .ui-buttonc[data-variant="primary"] {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(15, 23, 42, 0.14);
+  background: var(--aui-primary);
+  color: var(--aui-on-primary);
+  box-shadow: none;
 }
 
 /* Disable infinite badge ping animation (GPU efficiency rule) */
@@ -834,7 +837,7 @@ code,
   gap: 8px;
 }
 
-/* Live Public URL Strip (Network Tab) */
+/* Live Public URL Strip (Network Tab) — Pure Neutral Surface */
 .reins-live-banner {
   display: flex;
   flex-wrap: wrap;
@@ -843,8 +846,8 @@ code,
   gap: 12px;
   padding: 9px 14px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--reins-led-ok) 8%, var(--aui-surface));
-  border: 1px solid color-mix(in srgb, var(--reins-led-ok) 28%, var(--reins-border));
+  background: var(--aui-surface);
+  border: 1px solid var(--reins-border);
 }
 
 .reins-live-banner-left {
@@ -877,12 +880,12 @@ code,
   background: var(--aui-surface);
   color: var(--reins-ink);
   border: 1px solid var(--reins-border);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03);
   white-space: nowrap;
 }
 
 .reins-secondary-link:hover {
   border-color: var(--aui-border-strong);
+  background: var(--reins-nav-hover);
 }
 
 /* Visual Setup Guide Media (Inside Modal Dialog) */
@@ -924,7 +927,6 @@ code,
   border-radius: 9px;
   border: 1px solid var(--reins-border);
   background: var(--reins-shot-bg);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .reins-shot-zoom-hint {
@@ -934,7 +936,7 @@ code,
   font-size: 11.5px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(0, 0, 0, 0.78);
   color: #fff;
   pointer-events: none;
 }
@@ -968,7 +970,7 @@ code,
   white-space: nowrap;
 }
 
-/* Native Lock-Screen Login Page (/reins/login) */
+/* Pure Monochrome Login Page (/reins/login) */
 .reins-login-page {
   width: 100%;
   height: 100%;
@@ -978,10 +980,7 @@ code,
   place-items: center;
   padding: 24px;
   position: relative;
-  background:
-    radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--aui-primary) 10%, transparent), transparent 45%),
-    radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--reins-led-ok) 7%, transparent), transparent 45%),
-    var(--reins-frame-bg);
+  background: var(--reins-frame-bg);
 }
 
 .reins-login-topbar {
@@ -1040,7 +1039,9 @@ code,
     grid-template-columns: auto auto;
   }
   .reins-workspace {
-    margin: 0 8px 12px;
+    margin: 0;
+    border-left: 0;
+    border-top: 1px solid var(--reins-border);
   }
   .reins-canvas-scroll {
     padding: 14px;

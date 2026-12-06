@@ -228,7 +228,7 @@ function App() {
               T3 Reins
             </span>
           </div>
-          <span className="reins-version-pill">v0.3.0</span>
+          <span className="reins-version-pill">v0.3.1</span>
         </div>
 
         <nav className="reins-nav-list" aria-label={t.nav.sectionLabel}>

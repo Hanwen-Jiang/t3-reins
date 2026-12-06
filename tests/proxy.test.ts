@@ -94,10 +94,23 @@ describe("ReinsProxyServer HTTP & WebSocket reverse proxy + Access Key Gate", ()
     cleanups.push(() => proxy.close());
     const proxyOrigin = `http://127.0.0.1:${proxyPort}`;
 
-    // 1. Loopback control panel is accessible without cookie
+    // 1. Loopback control panel is accessible without cookie, and allows Tauri desktop WebView origin CORS
     const panelRes = await fetch(`${proxyOrigin}/reins`);
     expect(panelRes.status).toBe(200);
     expect(await panelRes.text()).toContain("T3 Reins");
+
+    const tauriPreflightRes = await fetch(`${proxyOrigin}/api/reins/status`, {
+      method: "OPTIONS",
+      headers: { Origin: "tauri://localhost" },
+    });
+    expect(tauriPreflightRes.status).toBe(204);
+    expect(tauriPreflightRes.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+
+    const tauriEntriesRes = await fetch(`${proxyOrigin}/api/reins/entries`, {
+      headers: { Origin: "tauri://localhost" },
+    });
+    expect(tauriEntriesRes.status).toBe(200);
+    expect(tauriEntriesRes.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
 
     // 2. Simulated remote request is blocked without Access Key cookie
     const blockedRes = await fetch(`${proxyOrigin}/`, {

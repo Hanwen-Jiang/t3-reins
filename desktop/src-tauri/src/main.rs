@@ -161,6 +161,36 @@ fn ensure_backend_running(app: &AppHandle, state: &BackendState) {
     }
 }
 
+fn navigate_main_when_ready(handle: AppHandle) {
+    if probe_reins_ready() {
+        if let (Some(win), Ok(target)) = (
+            handle.get_webview_window("main"),
+            CONSOLE_URL.parse::<tauri::Url>(),
+        ) {
+            let _ = win.navigate(target);
+            return;
+        }
+    }
+    std::thread::spawn(move || {
+        for step in 0..80 {
+            std::thread::sleep(Duration::from_millis(150));
+            if probe_reins_ready() {
+                if let (Some(win), Ok(target)) = (
+                    handle.get_webview_window("main"),
+                    CONSOLE_URL.parse::<tauri::Url>(),
+                ) {
+                    let _ = win.navigate(target);
+                }
+                return;
+            }
+            if step % 10 == 9 {
+                let state: State<'_, BackendState> = handle.state();
+                ensure_backend_running(&handle, &state);
+            }
+        }
+    });
+}
+
 fn show_console_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         if let Ok(url) = win.url() {
@@ -196,6 +226,7 @@ fn main() {
             let handle = app.handle().clone();
             let state: State<'_, BackendState> = app.state();
             ensure_backend_running(&handle, &state);
+            navigate_main_when_ready(handle.clone());
 
             let open_console = MenuItem::with_id(
                 app,

@@ -9790,12 +9790,12 @@ function renderLoginPageHtml(options) {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>T3 Reins \xB7 Access Key Gate</title>
   ${THEME_BOOT_SCRIPT}
-  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.3.0" />
+  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.3.1" />
 </head>
 <body>
   <div id="root"></div>
   <script>window.__REINS_LOGIN__ = ${bootPayload};</script>
-  <script src="/reins/assets/reins-login.js?v=0.3.0" defer></script>
+  <script src="/reins/assets/reins-login.js?v=0.3.1" defer></script>
 </body>
 </html>`;
 }
@@ -9807,12 +9807,12 @@ function renderControlPanelHtml() {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>T3 Reins \xB7 Control Plane</title>
   ${THEME_BOOT_SCRIPT}
-  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.3.0" />
+  <link rel="stylesheet" href="/reins/assets/theme.css?v=0.3.1" />
 </head>
 <body>
   <div id="root"></div>
   <script>window.__REINS_BOOT__ = { ready: true };</script>
-  <script src="/reins/assets/reins-app.js?v=0.3.0" defer></script>
+  <script src="/reins/assets/reins-app.js?v=0.3.1" defer></script>
 </body>
 </html>`;
 }
@@ -9894,12 +9894,19 @@ async function readJsonBody(req) {
   if (!raw.trim()) return {};
   return JSON.parse(raw);
 }
+var TAURI_ORIGINS = /* @__PURE__ */ new Set([
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost"
+]);
+function isTauriOrigin(origin) {
+  return typeof origin === "string" && TAURI_ORIGINS.has(origin);
+}
 function sendJson(res, status, body) {
   const data = JSON.stringify(body);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store"
-  });
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
   res.end(data);
 }
 function sendHtml(res, status, html) {
@@ -10051,6 +10058,17 @@ var ReinsProxyServer = class {
         }
         sendJson(res, 404, { error: "UI asset not found" });
         return;
+      }
+      if (pathname.startsWith("/api/reins/") && isTauriOrigin(req.headers.origin)) {
+        res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+        res.setHeader("Vary", "Origin");
+        if (method === "OPTIONS") {
+          res.statusCode = 204;
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+          res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+          res.end();
+          return;
+        }
       }
       if (pathname === "/reins/login" && method === "GET") {
         const nextPath = url.searchParams.get("next") || "/";

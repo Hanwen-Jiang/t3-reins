@@ -104,12 +104,21 @@ async function readJsonBody<T = Record<string, unknown>>(req: NodeHttp.IncomingM
   return JSON.parse(raw) as T;
 }
 
+const TAURI_ORIGINS = new Set([
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+]);
+
+function isTauriOrigin(origin: string | undefined): origin is string {
+  return typeof origin === "string" && TAURI_ORIGINS.has(origin);
+}
+
 function sendJson(res: NodeHttp.ServerResponse, status: number, body: unknown): void {
   const data = JSON.stringify(body);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
-  });
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
   res.end(data);
 }
 
@@ -302,6 +311,19 @@ export class ReinsProxyServer {
         }
         sendJson(res, 404, { error: "UI asset not found" });
         return;
+      }
+
+      // Allow loopback Tauri Desktop boot loader (tauri://localhost / tauri.localhost) to probe /api/reins/*
+      if (pathname.startsWith("/api/reins/") && isTauriOrigin(req.headers.origin)) {
+        res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+        res.setHeader("Vary", "Origin");
+        if (method === "OPTIONS") {
+          res.statusCode = 204;
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+          res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+          res.end();
+          return;
+        }
       }
 
       // 3. Access Key Login / Logout routes

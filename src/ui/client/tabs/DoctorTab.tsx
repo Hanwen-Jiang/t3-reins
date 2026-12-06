@@ -148,7 +148,7 @@ export function DoctorTab({ locale, status, onReload }: DoctorTabProps) {
         </div>
       </div>
 
-      <div className="reins-log-panel dark" data-theme="dark">
+      <div className="reins-log-panel">
         <div className="reins-log-bar">
           <SegmentedControl
             aria-label="Log stream"
