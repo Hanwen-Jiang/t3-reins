@@ -34,6 +34,7 @@ export function VisualStepGuide({
 }: VisualStepGuideProps) {
   const [stepId, setStepId] = useState<string>(steps[0]?.id ?? "");
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [imgNaturalWidth, setImgNaturalWidth] = useState<number | null>(null);
   const t = UI_TEXT[locale].guide;
 
   useEffect(() => {
@@ -43,7 +44,18 @@ export function VisualStepGuide({
   }, [steps, stepId]);
 
   const active = steps.find((s) => s.id === stepId) ?? steps[0];
+
+  useEffect(() => {
+    setImgNaturalWidth(null);
+  }, [active?.imageSrc]);
+
   if (!active) return null;
+
+  const displayWidth = imgNaturalWidth
+    ? imgNaturalWidth >= 1400
+      ? Math.min(920, Math.round(imgNaturalWidth / 2.6))
+      : Math.min(680, Math.round(imgNaturalWidth / 1.55))
+    : undefined;
 
   return (
     <Card>
@@ -82,6 +94,8 @@ export function VisualStepGuide({
                   className="reins-shot-img"
                   src={active.imageSrc}
                   alt={active.imageAlt || active.label}
+                  onLoad={(e) => setImgNaturalWidth(e.currentTarget.naturalWidth)}
+                  style={displayWidth ? { width: `${displayWidth}px` } : undefined}
                 />
                 <span className="reins-shot-zoom-hint">{t.zoomHint}</span>
               </button>
@@ -89,7 +103,7 @@ export function VisualStepGuide({
               <Dialog
                 open={zoomOpen}
                 onOpenChange={setZoomOpen}
-                size="lg"
+                width="min(92vw, 1020px)"
                 title={active.label}
                 description={typeof active.cue === "string" ? active.cue : active.imageAlt}
               >

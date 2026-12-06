@@ -169,25 +169,30 @@ html, body {
 }
 
 .reins-shot-btn {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  padding: 0;
+  padding: 20px 24px;
   border: 1px solid var(--reins-border);
   border-radius: var(--aui-radius);
-  background: var(--reins-shot-bg);
+  background: var(--reins-surface-subtle);
   overflow: hidden;
   cursor: zoom-in;
   position: relative;
-  text-align: left;
+  text-align: center;
 }
 
 .reins-shot-img {
   display: block;
-  width: 100%;
+  max-width: 100%;
   height: auto;
-  max-height: 380px;
+  max-height: 460px;
   object-fit: contain;
-  margin: 0 auto;
+  border-radius: 10px;
+  border: 1px solid var(--reins-border);
+  background: var(--reins-shot-bg);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .reins-shot-zoom-hint {
